@@ -330,7 +330,7 @@ button:focus-visible, select:focus-visible { outline: 2px solid var(--accent); o
 .node-head .name { font-size: 14.5px; font-weight: 700; font-family: var(--mono); flex: 1; letter-spacing: 0.02em; }
 .node-chip { font-size: 10px; color: var(--fg-muted); font-family: var(--mono); }
 
-.gauge-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.gauge-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; justify-items: center; }
 .gauge { display: flex; flex-direction: column; align-items: center; }
 .gauge-ring { position: relative; }
 .gauge-ring svg { display: block; }
