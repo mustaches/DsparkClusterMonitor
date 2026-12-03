@@ -1,0 +1,47 @@
+import { useEffect, useState } from 'react';
+import { useSim } from '../hooks/useSim';
+import { IconChip, IconPause, IconPlay } from './icons';
+import { sim } from '../sim/engine';
+
+const POWER_LABEL: Record<string, { text: string; dot: string }> = {
+  on: { text: '运行中', dot: 'dot-on' },
+  off: { text: '已关机', dot: 'dot-off' },
+  booting: { text: '开机中', dot: 'dot-busy' },
+  shutting: { text: '关机中', dot: 'dot-busy' },
+  rebooting: { text: '重启中', dot: 'dot-busy' },
+};
+
+export function TopBar() {
+  const s = useSim();
+  const [now, setNow] = useState(new Date());
+  useEffect(() => {
+    const t = setInterval(() => setNow(new Date()), 1000);
+    return () => clearInterval(t);
+  }, []);
+
+  const p = POWER_LABEL[s.power];
+  const running = Object.values(s.models).filter((m) => m.state === 'running').length;
+  const online = s.nodes.filter((n) => n.online).length;
+  const p2 = (x: number) => String(x).padStart(2, '0');
+
+  return (
+    <header className="glass topbar">
+      <div className="brand">
+        <div className="brand-mark"><IconChip size={20} /></div>
+        <div>
+          <h1>DGX Spark Cluster</h1>
+          <small>推理集群监控控制台 · 4 × GB10 Grace Blackwell</small>
+        </div>
+      </div>
+      <div className="topbar-spacer" />
+      <span className="pill"><span className={`dot ${p.dot}`} />集群{p.text}</span>
+      <span className="pill"><span className={`dot ${online === 4 ? 'dot-on' : online === 0 ? 'dot-off' : 'dot-busy'}`} />节点 {online}/4 在线</span>
+      <span className="pill"><span className={`dot ${running > 0 ? 'dot-on' : 'dot-off'}`} />{running} 个模型服务中</span>
+      <button className="btn" onClick={() => sim.togglePause()} title={s.paused ? '恢复实时数据流' : '暂停实时数据流'}>
+        {s.paused ? <IconPlay size={14} /> : <IconPause size={14} />}
+        {s.paused ? '恢复' : '暂停'}
+      </button>
+      <span className="clock mono">{now.getFullYear()}-{p2(now.getMonth() + 1)}-{p2(now.getDate())} {p2(now.getHours())}:{p2(now.getMinutes())}:{p2(now.getSeconds())}</span>
+    </header>
+  );
+}
