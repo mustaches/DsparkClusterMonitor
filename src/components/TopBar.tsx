@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useSim } from '../hooks/useSim';
-import { IconChip, IconPause, IconPlay } from './icons';
+import { IconPause, IconPlay } from './icons';
 import { cluster } from '../api';
 
 const POWER_LABEL: Record<string, { text: string; dot: string }> = {
@@ -27,7 +27,7 @@ export function TopBar() {
   return (
     <header className="glass topbar">
       <div className="brand">
-        <div className="brand-mark"><IconChip size={20} /></div>
+        <div className="brand-mark"><img src="/nvidia-eye.png" alt="NVIDIA" className="brand-logo" /></div>
         <div>
           <h1>DGX Spark Cluster</h1>
           <small>推理集群监控控制台 · 4 × GB10 Grace Blackwell</small>
