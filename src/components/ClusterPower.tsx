@@ -21,7 +21,7 @@ export function ClusterPower() {
   return (
     <section className="glass panel" aria-label="集群电源控制">
       <div className="panel-head">
-        <div className="section-title"><IconServer size={14} />集群电源</div>
+        <div className="section-title"><span className="icon-chip"><IconServer size={14} /></span>集群电源</div>
         <span className="node-chip mono">IPMI / Redfish</span>
       </div>
 

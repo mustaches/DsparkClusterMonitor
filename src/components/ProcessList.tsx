@@ -74,7 +74,7 @@ export function ProcessList() {
     <section className="glass panel procs-area" aria-label="线程列表">
       <div className="panel-head">
         <div className="section-title">
-          <IconActivity size={14} />线程列表 · 按{SORT_LABEL[sortKey]}{sortAsc ? '升序' : '降序'}
+          <span className="icon-chip"><IconActivity size={14} /></span>线程列表 · 按{SORT_LABEL[sortKey]}{sortAsc ? '升序' : '降序'}
         </div>
         <div className="seg" role="group" aria-label="显示数量">
           {FILTERS.map((f) => (

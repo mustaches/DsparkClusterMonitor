@@ -101,7 +101,7 @@ export function StreamingChart({ title, legend, unit, color, glow, history, pick
   }, [history, pick, color, glow, peak]);
 
   return (
-    <div className="glass chart-card">
+    <div className="glass chart-card" style={{ '--series': color } as React.CSSProperties}>
       <div className="chart-head">
         <div className="chart-title">
           <span style={{ color }}>{title}</span>

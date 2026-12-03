@@ -9,7 +9,7 @@ export function NodeGrid() {
   return (
     <section className="nodes-area" aria-label="节点资源监控">
       <div className="section-title" style={{ paddingLeft: 4 }}>
-        <IconGauge size={14} />节点资源 · CPU / GPU / 统一内存 / 温度
+        <span className="icon-chip"><IconGauge size={14} /></span>节点资源 · CPU / GPU / 统一内存 / 温度
       </div>
       <div className="node-grid">
         {s.nodes.map((n) => (

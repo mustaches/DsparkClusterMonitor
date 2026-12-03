@@ -20,7 +20,7 @@ export function ModelControl() {
   return (
     <section className="glass panel" aria-label="推理引擎与模型控制">
       <div className="panel-head">
-        <div className="section-title"><IconLayers size={14} />推理引擎 / 模型</div>
+        <div className="section-title"><span className="icon-chip"><IconLayers size={14} /></span>推理引擎 / 模型</div>
         <span className="node-chip mono">OpenAI API :8000</span>
       </div>
 

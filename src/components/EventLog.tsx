@@ -7,7 +7,7 @@ export function EventLog() {
   return (
     <section className="glass panel" aria-label="事件日志">
       <div className="panel-head">
-        <div className="section-title"><IconTerminal size={14} />事件日志</div>
+        <div className="section-title"><span className="icon-chip"><IconTerminal size={14} /></span>事件日志</div>
         <span className="node-chip mono">{s.logs.length} 条</span>
       </div>
       <div className="log-list">
