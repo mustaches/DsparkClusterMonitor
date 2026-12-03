@@ -1,5 +1,5 @@
 import { useSim } from '../hooks/useSim';
-import { fmtUptime } from '../sim/engine';
+import { fmtUptime } from '../api';
 import { Gauge, utilColor, tempColor } from './Gauge';
 import { IconTemp, IconGauge } from './icons';
 

@@ -89,7 +89,7 @@ const AMBIENT_TEMP = 27;
 function rand(scale = 1) { return (Math.random() - 0.5) * 2 * scale; }
 function clamp(v: number, lo: number, hi: number) { return Math.min(hi, Math.max(lo, v)); }
 
-interface EngineState {
+export interface EngineState {
   power: PowerState;
   models: Record<string, ModelRuntime>;
   nodes: NodeRuntime[];
@@ -102,7 +102,7 @@ interface EngineState {
 
 type Listener = () => void;
 
-class SimEngine {
+export class SimEngine {
   private state: EngineState;
   private listeners = new Set<Listener>();
   private timer: ReturnType<typeof setInterval> | null = null;
@@ -424,8 +424,6 @@ function buildProcs(n: NodeRuntime, models: Record<string, ModelRuntime>): ProcI
   }
   return procs;
 }
-
-export const sim = new SimEngine();
 
 export function fmtNum(n: number): string {
   if (n >= 10000) return (n / 1000).toFixed(1) + 'k';

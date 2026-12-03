@@ -1,8 +1,8 @@
 import { useSyncExternalStore } from 'react';
-import { sim } from '../sim/engine';
+import { cluster } from '../api';
 
-// 引擎状态为可变对象，用 tickCount 作为快照版本号驱动重渲染
+// 适配器状态为可变对象，用 tickCount 作为快照版本号驱动重渲染
 export function useSim() {
-  useSyncExternalStore(sim.subscribe, () => sim.getState().tickCount);
-  return sim.getState();
+  useSyncExternalStore(cluster.subscribe, () => cluster.getState().tickCount);
+  return cluster.getState();
 }

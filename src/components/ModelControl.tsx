@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useSim } from '../hooks/useSim';
-import { sim, ENGINES, MODELS, fmtNum, type EngineId } from '../sim/engine';
+import { cluster, ENGINES, MODELS, fmtNum, type EngineId } from '../api';
 import { IconLayers, IconPlay, IconStop, IconReboot } from './icons';
 
 const STATE_BADGE: Record<string, { cls: string; text: string }> = {
@@ -71,7 +71,7 @@ export function ModelControl() {
                 <button
                   className="btn btn-accent"
                   disabled={!powerOn || m.state === 'running' || busyState}
-                  onClick={() => sim.startModel(def.id)}
+                  onClick={() => cluster.startModel(def.id)}
                   title="启动模型服务"
                 >
                   <IconPlay size={12} />启动
@@ -79,7 +79,7 @@ export function ModelControl() {
                 <button
                   className="btn btn-warn"
                   disabled={!powerOn || m.state !== 'running'}
-                  onClick={() => sim.restartModel(def.id)}
+                  onClick={() => cluster.restartModel(def.id)}
                   title="重启模型服务"
                 >
                   <IconReboot size={12} />重启
@@ -87,7 +87,7 @@ export function ModelControl() {
                 <button
                   className="btn btn-danger"
                   disabled={m.state === 'stopped' || busyState}
-                  onClick={() => sim.stopModel(def.id)}
+                  onClick={() => cluster.stopModel(def.id)}
                   title="停止模型服务"
                 >
                   <IconStop size={12} />停止

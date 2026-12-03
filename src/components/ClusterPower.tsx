@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useSim } from '../hooks/useSim';
-import { sim, fmtUptime } from '../sim/engine';
+import { cluster, fmtUptime } from '../api';
 import { IconPower, IconReboot, IconWarn, IconServer } from './icons';
 
 type PendingAction = 'shutdown' | 'reboot' | null;
@@ -13,8 +13,8 @@ export function ClusterPower() {
   const busy = s.power === 'booting' || s.power === 'shutting' || s.power === 'rebooting';
 
   const confirm = () => {
-    if (pending === 'shutdown') sim.shutdown();
-    if (pending === 'reboot') sim.reboot();
+    if (pending === 'shutdown') cluster.shutdown();
+    if (pending === 'reboot') cluster.reboot();
     setPending(null);
   };
 
@@ -38,7 +38,7 @@ export function ClusterPower() {
       </div>
 
       <div className="power-grid">
-        <button className="btn btn-accent" disabled={isOn || busy} onClick={() => sim.powerOn()}>
+        <button className="btn btn-accent" disabled={isOn || busy} onClick={() => cluster.powerOn()}>
           <IconPower size={14} />开机
         </button>
         <button className="btn btn-warn" disabled={!isOn} onClick={() => setPending('reboot')}>

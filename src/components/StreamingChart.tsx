@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
-import type { Sample } from '../sim/engine';
-import { fmtNum } from '../sim/engine';
+import type { Sample } from '../api';
+import { fmtNum } from '../api';
 
 interface Props {
   title: React.ReactNode;

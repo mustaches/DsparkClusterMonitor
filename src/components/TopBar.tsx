@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useSim } from '../hooks/useSim';
 import { IconChip, IconPause, IconPlay } from './icons';
-import { sim } from '../sim/engine';
+import { cluster } from '../api';
 
 const POWER_LABEL: Record<string, { text: string; dot: string }> = {
   on: { text: '运行中', dot: 'dot-on' },
@@ -37,7 +37,7 @@ export function TopBar() {
       <span className="pill"><span className={`dot ${p.dot}`} />集群{p.text}</span>
       <span className="pill"><span className={`dot ${online === 4 ? 'dot-on' : online === 0 ? 'dot-off' : 'dot-busy'}`} />节点 {online}/4 在线</span>
       <span className="pill"><span className={`dot ${running > 0 ? 'dot-on' : 'dot-off'}`} />{running} 个模型服务中</span>
-      <button className="btn" onClick={() => sim.togglePause()} title={s.paused ? '恢复实时数据流' : '暂停实时数据流'}>
+      <button className="btn" onClick={() => cluster.togglePause()} title={s.paused ? '恢复实时数据流' : '暂停实时数据流'}>
         {s.paused ? <IconPlay size={14} /> : <IconPause size={14} />}
         {s.paused ? '恢复' : '暂停'}
       </button>

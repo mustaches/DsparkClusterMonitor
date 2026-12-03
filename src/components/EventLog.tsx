@@ -1,5 +1,5 @@
 import { useSim } from '../hooks/useSim';
-import { fmtTime } from '../sim/engine';
+import { fmtTime } from '../api';
 import { IconTerminal } from './icons';
 
 export function EventLog() {

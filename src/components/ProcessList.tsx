@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useSim } from '../hooks/useSim';
-import type { ProcInfo } from '../sim/engine';
+import type { ProcInfo } from '../api';
 import { utilColor } from './Gauge';
 import { IconActivity } from './icons';
 
