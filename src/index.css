@@ -331,10 +331,20 @@ button:focus-visible, select:focus-visible { outline: 2px solid var(--accent); o
 .node-chip { font-size: 10px; color: var(--fg-muted); font-family: var(--mono); }
 
 .gauge-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
-.gauge { display: flex; flex-direction: column; align-items: center; gap: 2px; }
-.gauge svg { display: block; }
-.gauge .gv { font-family: var(--mono); font-size: 14px; font-weight: 700; margin-top: -35px; }
-.gauge .gl { font-size: 9.5px; color: var(--fg-muted); margin-top: 3px; letter-spacing: 0.12em; }
+.gauge { display: flex; flex-direction: column; align-items: center; }
+.gauge-ring { position: relative; }
+.gauge-ring svg { display: block; }
+.gauge .gv {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--mono);
+  font-size: 14px;
+  font-weight: 700;
+}
+.gauge .gl { font-size: 9.5px; color: var(--fg-muted); margin-top: 7px; letter-spacing: 0.12em; }
 
 .temp-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .temp-cell {
