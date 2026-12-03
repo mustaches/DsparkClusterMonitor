@@ -10,8 +10,8 @@ export function ThroughputSection() {
         title={<><IconBolt size={14} />预填充吞吐</>}
         legend="Prefill · 全部运行中模型合计"
         unit="tok/s"
-        color="#22c55e"
-        glow="rgba(34,197,94,0.22)"
+        color="#76b900"
+        glow="rgba(118,185,0,0.16)"
         history={s.history}
         pick={(x) => x.prefill}
       />
@@ -19,8 +19,8 @@ export function ThroughputSection() {
         title={<><IconArrowIn size={14} />输入吞吐</>}
         legend="Prompt Input · 全部运行中模型合计"
         unit="tok/s"
-        color="#38bdf8"
-        glow="rgba(56,189,248,0.20)"
+        color="#e8e8e8"
+        glow="rgba(232,232,232,0.10)"
         history={s.history}
         pick={(x) => x.input}
       />
@@ -28,8 +28,8 @@ export function ThroughputSection() {
         title={<><IconArrowOut size={14} />输出吞吐</>}
         legend="Decode Output · 全部运行中模型合计"
         unit="tok/s"
-        color="#a78bfa"
-        glow="rgba(167,139,250,0.20)"
+        color="#8b8f94"
+        glow="rgba(139,143,148,0.10)"
         history={s.history}
         pick={(x) => x.output}
       />

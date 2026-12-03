@@ -30,13 +30,13 @@ export function Gauge({ value, label, size = 64, color, track = 'rgba(148,163,18
 }
 
 export function utilColor(v: number): string {
-  if (v >= 90) return '#ef4444';
-  if (v >= 70) return '#f59e0b';
-  return '#22c55e';
+  if (v >= 90) return '#f87171';
+  if (v >= 70) return '#fbbf24';
+  return '#76b900';
 }
 
 export function tempColor(t: number): string {
-  if (t >= 85) return '#ef4444';
-  if (t >= 70) return '#f59e0b';
-  return '#38bdf8';
+  if (t >= 85) return '#f87171';
+  if (t >= 70) return '#fbbf24';
+  return '#d4d4d4';
 }
