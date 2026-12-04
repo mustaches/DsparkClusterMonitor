@@ -23,6 +23,13 @@ export interface ModelDef {
   baseOutput: number;
 }
 
+export interface ModelEndpoints {
+  api?: string | null;        // OpenAI 兼容接口
+  webui?: string | null;      // Web UI
+  gateway?: string | null;    // 网关接口（上下文预算 / 思考档位等增强）
+  sillytavern?: string | null; // 应用入口（如 SillyTavern）
+}
+
 export interface ModelRuntime {
   state: ModelState;
   prefill: number;   // tok/s
@@ -30,6 +37,7 @@ export interface ModelRuntime {
   output: number;    // tok/s
   startedAt: number | null;
   autoRestart: boolean; // 集群重启后自动拉起
+  endpoints?: ModelEndpoints | null; // 调用接口信息（real 模式由网关下发）
 }
 
 export interface ProcInfo {

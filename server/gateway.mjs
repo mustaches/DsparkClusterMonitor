@@ -83,6 +83,8 @@ const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 let power = 'on';
 const models = {};
 for (const m of catalog) models[m.id] = { state: 'stopped', prefill: 0, input: 0, output: 0, startedAt: null, autoRestart: false };
+/** modelId → 调用接口信息（服务发现获得，或按部署地址推导）：{ api, webui, gateway, sillytavern } */
+const modelEndpoints = new Map();
 const nodes = clusterCfg.nodes.map((cfg, id) => ({
   id, name: NODE_NAMES[id], online: true,
   cpu: 12, gpu: 5, mem: 24, memTotalGB: cfg.memTotalGB ?? 128,
@@ -151,6 +153,22 @@ function applyDiscoveryInfo(nodeId, info, { quiet = false } = {}) {
       deployments.push({ nodeId, hostname: discoveryNodes.find((n) => n.nodeId === nodeId)?.hostname ?? '', address: info.host, type: info.backend, port: info.port, modelId: id });
       say('ok', `服务发现：目录外模型 ${info.model}（${info.backend} @${info.host}:${info.port}），已追加动态部署`);
       changed = true;
+    }
+  }
+  // 记录调用接口信息：OpenAI 兼容 API / WebUI / 网关 / 应用入口，供前端展示区使用
+  if (matched.length > 0) {
+    const urls = {
+      api: info.raw?.openai_base_url ?? `http://${info.host}:${info.port}/v1`,
+      webui: info.raw?.ui_url ?? null,
+      gateway: info.raw?.gateway_base_url ?? null,
+      sillytavern: info.raw?.sillytavern_url ?? null,
+    };
+    for (const c of matched) {
+      if (JSON.stringify(modelEndpoints.get(c.id)) !== JSON.stringify(urls)) {
+        modelEndpoints.set(c.id, urls);
+        say('ok', `调用接口：${c.name} API=${urls.api}${urls.webui ? ` WebUI=${urls.webui}` : ''}`);
+        changed = true;
+      }
     }
   }
   return changed;
@@ -421,6 +439,19 @@ setInterval(() => {
 }, 1000);
 
 // ---------- HTTP ----------
+/**
+ * 模型的调用接口信息：优先服务发现结果；否则按部署地址推导
+ * （OpenAI 兼容 API 为 http://addr:port/v1；llama.cpp 自带 WebUI 在同端口根路径）。
+ */
+function endpointsFor(modelId) {
+  const known = modelEndpoints.get(modelId);
+  if (known) return known;
+  const dep = deployments.find((d) => d.modelId === modelId);
+  if (!dep) return null;
+  const base = `http://${dep.address}:${dep.port}`;
+  return { api: `${base}/v1`, webui: dep.type === 'llamacpp' ? `${base}/` : null, gateway: null, sillytavern: null };
+}
+
 function send(res, code, body) {
   res.writeHead(code, {
     'Content-Type': 'application/json',
@@ -436,7 +467,9 @@ const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
 
   if (req.method === 'GET' && url.pathname === '/api/cluster/state') {
-    send(res, 200, { power, cluster: { id: clusterCfg.id, name: clusterCfg.name }, catalog, models, nodes, history, logs });
+    const modelsView = {};
+    for (const [id, m] of Object.entries(models)) modelsView[id] = { ...m, endpoints: endpointsFor(id) };
+    send(res, 200, { power, cluster: { id: clusterCfg.id, name: clusterCfg.name }, catalog, models: modelsView, nodes, history, logs });
     return;
   }
   if (req.method === 'POST') {

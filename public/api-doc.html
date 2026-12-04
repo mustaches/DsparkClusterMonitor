@@ -173,6 +173,26 @@ OpenAI 兼容接口 <code>GET /v1/models</code> 自动发现实际模型名（�
 <p>真机验证采集可用探测工具（无需启动网关）：</p>
 <pre><code class="language-bash">node server/collectors/probe.mjs --type vllm --host spark-0001 --port 8000
 </code></pre>
+<h3>服务发现（ai-endpoint 协议）</h3>
+<p>节点配置了 <code>discovery</code> 字段（如 <code>http://192.168.1.10:8080</code>）时，网关启动时及每 30s 轮询以下三个等价端点（任一可用即可）：</p>
+<pre><code class="language-text">/.well-known/ai-endpoint.json · /v1/endpoints · /endpoints.json</code></pre>
+<p>期望返回：</p>
+<pre><code class="language-jsonc">{
+  &quot;openai_base_url&quot;: &quot;http://192.168.1.10:8888/v1&quot;,  // 引擎直连 OpenAI 兼容接口（必需）
+  &quot;gateway_base_url&quot;: &quot;http://192.168.1.10:8080/v1&quot;, // 网关接口（可选）
+  &quot;ui_url&quot;: &quot;http://192.168.1.10:8080/&quot;,             // Web UI（可选）
+  &quot;sillytavern_url&quot;: &quot;http://192.168.1.10:8000/&quot;,    // 应用入口（可选）
+  &quot;model&quot;: &quot;qwen3.6-35b&quot;,           // 当前模型名（profile 切换后自动跟随）
+  &quot;backend&quot;: &quot;llamacpp&quot;,            // vllm | sglang | llamacpp
+  &quot;max_context&quot;: 131072,
+  &quot;api_key_required&quot;: false
+}</code></pre>
+<ul>
+<li>发现结果自动对齐：引擎地址（<code>openai_base_url</code> 的 host:port）、上下文元数据（<code>max_context</code> → ctx）、目录外模型自动追加动态部署</li>
+<li>接口地址随 <code>GET /api/cluster/state</code> 的 <code>models[&lt;id&gt;].endpoints</code> 下发，前端在运行中的模型卡片下方渲染「调用接口」信息区</li>
+<li>发现失败时降级为按部署地址推导：<code>api = http://&lt;address&gt;:&lt;port&gt;/v1</code>，llama.cpp 额外推导同端口 WebUI</li>
+<li>只对齐与发现模型名匹配的那一个部署（目录 ID 与模型名归一化后互为前缀），同节点同引擎的备选 profile 不受影响</li>
+</ul>
 <h2>端点契约</h2>
 <p>Base URL 由 <code>VITE_CLUSTER_API_BASE</code> 指定，如 <code>http://spark-master:9000</code>。
 可选鉴权：请求头 <code>Authorization: Bearer &lt;token&gt;</code>。</p>
@@ -193,7 +213,13 @@ OpenAI 兼容接口 <code>GET /v1/models</code> 自动发现实际模型名（�
       &quot;input&quot;: 2120,                  // 输入吞吐 tok/s（实时）
       &quot;output&quot;: 128,                  // 输出吞吐 tok/s（实时）
       &quot;startedAt&quot;: 1733300000000,     // ms 时间戳，未运行为 null
-      &quot;autoRestart&quot;: false
+      &quot;autoRestart&quot;: false,
+      &quot;endpoints&quot;: {                  // 调用接口信息（服务发现下发，或按部署地址推导）
+        &quot;api&quot;: &quot;http://192.168.1.10:8888/v1&quot;,   // OpenAI 兼容接口（引擎直连）
+        &quot;webui&quot;: &quot;http://192.168.1.10:8080/&quot;,   // Web UI（无则为 null）
+        &quot;gateway&quot;: &quot;http://192.168.1.10:8080/v1&quot;, // 网关接口（无则为 null）
+        &quot;sillytavern&quot;: null          // 应用入口（无则为 null）
+      }
     }
   },
   &quot;nodes&quot;: [
