@@ -8,7 +8,7 @@
       "baseUrl": "http://localhost:9000",
       "models": [
         { "id": "qwen38-27b-nvfp4", "name": "Qwen3.8-27B-NVFP4", "engine": "vllm", "size": "27B", "quant": "NVFP4", "ctx": "32K", "basePrefill": 2600, "baseOutput": 115 },
-        { "id": "qwen36-35b-a3b", "name": "Qwen3.6-35B-A3B-Abliterated", "engine": "llamacpp", "size": "35B-A3B", "quant": "Q8_0 GGUF", "ctx": "32K", "basePrefill": 1450, "baseOutput": 58 },
+        { "id": "qwen36-35b-a3b", "name": "Qwen3.6-35B-A3B-Abliterated", "engine": "llamacpp", "size": "35B-A3B", "quant": "Q8_0 GGUF", "ctx": "128K", "basePrefill": 1450, "baseOutput": 58 },
         { "id": "qwen38-27b-dflash2", "name": "Qwen3.8-27B-DFlash2", "engine": "llamacpp", "size": "27B", "quant": "Q4_K_M GGUF", "ctx": "32K", "basePrefill": 980, "baseOutput": 47 }
       ],
       "nodes": [
@@ -19,7 +19,7 @@
           "memTotalGB": 128,
           "engines": [
             { "type": "vllm", "port": 8000, "modelId": "qwen38-27b-nvfp4" },
-            { "type": "llamacpp", "port": 8080, "modelId": "qwen36-35b-a3b" },
+            { "type": "llamacpp", "port": 8888, "modelId": "qwen36-35b-a3b" },
             { "type": "llamacpp", "port": 8081, "modelId": "qwen38-27b-dflash2" }
           ],
           "exporters": { "node": 9100, "dcgm": 9400, "process": 9256 }
