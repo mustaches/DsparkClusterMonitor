@@ -13,6 +13,60 @@
   改为实际主机名；`seq` 为 1–99 的整数，显示时补零为两位。
 - `EngineState.nodes[].name` 必须遵循该格式，`nodes[].id` 为配置数组下标（从 0 开始）。
 
+## 引擎部署拓扑
+
+不同节点可能部署不同推理引擎（vLLM / SGLang / Llama.cpp）。部署清单
+同样维护在 `config/cluster.config.json` 每个节点的 `engines` 字段：
+
+```jsonc
+{
+  "nodes": [
+    {
+      "hostname": "spark-0001",
+      "seq": 1,
+      "engines": [
+        { "type": "vllm",   "port": 8000,  "modelId": "qwen3-32b" },
+        { "type": "sglang", "port": 30000, "modelId": "qwen25-72b" }
+      ]
+    }
+  ]
+}
+```
+
+- `type`：`vllm` | `sglang` | `llamacpp`
+- `port`：引擎 HTTP 端口（缺省：vllm 8000 / sglang 30000 / llamacpp 8080）
+- `modelId`：该实例服务的模型 ID；同一模型多节点部署（张量并行）时，
+  在多个节点各声明一条，采集速率自动求和
+
+## 真实采集模式（网关）
+
+网关支持两种数据模式，由环境变量 `GATEWAY_DATA_MODE` 控制：
+
+| 模式 | 说明 |
+| --- | --- |
+| `sim`（默认） | 内置模拟器产生全部数据，用于前端开发 |
+| `real` | 模型吞吐由 `server/collectors/` 按部署清单抓取各引擎 `/metrics`，对 token counter 差分折算 tok/s（1Hz 采样 + EMA 平滑） |
+
+```bash
+GATEWAY_DATA_MODE=real npm run gateway
+```
+
+采集行为：
+
+- 单个实例抓不到（连接失败 / 超时 1500ms / 缺指标）时**仅该实例降级为离线**，
+  事件日志记录一次告警，其余实例不受影响；某模型所有实例离线时其吞吐归 0
+- 引擎不区分「预填充」与「提示输入」，两者来自同一 counter，
+  归一化后 prefill 与 input 速率相等
+- counter 因引擎重启回退时，当次差分按 0 处理
+- 节点 CPU/GPU/温度/进程采集（DCGM、node-exporter）暂未接入，real 模式下仍为模拟数据
+- 配置路径可用 `CLUSTER_CONFIG` 环境变量覆盖（测试用）
+
+真机验证采集可用探测工具（无需启动网关）：
+
+```bash
+node server/collectors/probe.mjs --type vllm --host spark-0001 --port 8000
+```
+
 ## 端点契约
 
 Base URL 由 `VITE_CLUSTER_API_BASE` 指定，如 `http://spark-master:9000`。
@@ -84,4 +138,6 @@ Base URL 由 `VITE_CLUSTER_API_BASE` 指定，如 `http://spark-master:9000`。
 ## 参考实现
 
 `server/gateway.mjs` 是零依赖的最小网关（`npm run gateway`，默认端口 9000），
-内置轻量模拟器，完整实现了上述契约，可作为真实网关开发的起点。
+完整实现了上述契约：sim 模式内置轻量模拟器；real 模式通过
+`server/collectors/`（Prometheus 解析器 + vLLM/SGLang/Llama.cpp 指标映射 +
+采样调度器）抓取真实引擎吞吐，可作为真实网关开发的起点。

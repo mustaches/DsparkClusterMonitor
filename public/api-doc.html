@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<title>DGX Spark Cluster 控制面接口文档</title>
+<style>
+  body { background:#0a0a0a; color:#e8e8e8; font-family:'Segoe UI',system-ui,sans-serif; max-width:900px; margin:0 auto; padding:48px 32px; line-height:1.7; }
+  h1 { color:#76B900; border-bottom:2px solid #2a2a2a; padding-bottom:12px; font-size:26px; }
+  h2 { color:#76B900; margin-top:40px; font-size:19px; }
+  h3 { color:#fff; margin-top:28px; font-size:15px; }
+  code { background:#1e1e1e; padding:2px 6px; border-radius:4px; font-family:Consolas,monospace; font-size:13px; color:#a5d6a7; }
+  pre { background:#141414; border:1px solid #2a2a2a; border-radius:10px; padding:18px; overflow:auto; }
+  pre code { background:none; padding:0; color:#d4d4d4; }
+  table { border-collapse:collapse; width:100%; margin:16px 0; font-size:14px; }
+  th { background:#1a1a1a; color:#76B900; text-align:left; }
+  th, td { border:1px solid #2a2a2a; padding:9px 14px; }
+  td { color:#c9c9c9; }
+  a { color:#76B900; }
+</style></head><body><h1>DGX Spark Cluster 控制面接口文档</h1>
+<p>前端通过 <code>ClusterAdapter</code> 适配层（<code>src/api/</code>）与集群控制面交互。
+<code>VITE_CLUSTER_API_MODE=mock</code>（默认）走内置模拟引擎；<code>=http</code> 时按下述契约
+轮询/调用真实控制面网关，前端代码零改动。</p>
+<h2>节点命名约定</h2>
+<p>节点显示名格式：<code>&lt;hostname&gt;(&lt;两位序号&gt;)</code>，例如 <code>spark-0001(01)</code>。</p>
+<ul>
+<li>主机名清单维护在 <code>config/cluster.config.json</code>（前端模拟引擎与
+<code>server/gateway.mjs</code> 共用同一份）。接真实集群时只需把 <code>hostname</code>
+改为实际主机名；<code>seq</code> 为 1–99 的整数，显示时补零为两位。</li>
+<li><code>EngineState.nodes[].name</code> 必须遵循该格式，<code>nodes[].id</code> 为配置数组下标（从 0 开始）。</li>
+</ul>
+<h2>引擎部署拓扑</h2>
+<p>不同节点可能部署不同推理引擎（vLLM / SGLang / Llama.cpp）。部署清单
+同样维护在 <code>config/cluster.config.json</code> 每个节点的 <code>engines</code> 字段：</p>
+<pre><code class="language-jsonc">{
+  &quot;nodes&quot;: [
+    {
+      &quot;hostname&quot;: &quot;spark-0001&quot;,
+      &quot;seq&quot;: 1,
+      &quot;engines&quot;: [
+        { &quot;type&quot;: &quot;vllm&quot;,   &quot;port&quot;: 8000,  &quot;modelId&quot;: &quot;qwen3-32b&quot; },
+        { &quot;type&quot;: &quot;sglang&quot;, &quot;port&quot;: 30000, &quot;modelId&quot;: &quot;qwen25-72b&quot; }
+      ]
+    }
+  ]
+}
+</code></pre>
+<ul>
+<li><code>type</code>：<code>vllm</code> | <code>sglang</code> | <code>llamacpp</code></li>
+<li><code>port</code>：引擎 HTTP 端口（缺省：vllm 8000 / sglang 30000 / llamacpp 8080）</li>
+<li><code>modelId</code>：该实例服务的模型 ID；同一模型多节点部署（张量并行）时，
+在多个节点各声明一条，采集速率自动求和</li>
+</ul>
+<h2>真实采集模式（网关）</h2>
+<p>网关支持两种数据模式，由环境变量 <code>GATEWAY_DATA_MODE</code> 控制：</p>
+<table>
+<thead>
+<tr>
+<th>模式</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>sim</code>（默认）</td>
+<td>内置模拟器产生全部数据，用于前端开发</td>
+</tr>
+<tr>
+<td><code>real</code></td>
+<td>模型吞吐由 <code>server/collectors/</code> 按部署清单抓取各引擎 <code>/metrics</code>，对 token counter 差分折算 tok/s（1Hz 采样 + EMA 平滑）</td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-bash">GATEWAY_DATA_MODE=real npm run gateway
+</code></pre>
+<p>采集行为：</p>
+<ul>
+<li>单个实例抓不到（连接失败 / 超时 1500ms / 缺指标）时<strong>仅该实例降级为离线</strong>，
+事件日志记录一次告警，其余实例不受影响；某模型所有实例离线时其吞吐归 0</li>
+<li>引擎不区分「预填充」与「提示输入」，两者来自同一 counter，
+归一化后 prefill 与 input 速率相等</li>
+<li>counter 因引擎重启回退时，当次差分按 0 处理</li>
+<li>节点 CPU/GPU/温度/进程采集（DCGM、node-exporter）暂未接入，real 模式下仍为模拟数据</li>
+<li>配置路径可用 <code>CLUSTER_CONFIG</code> 环境变量覆盖（测试用）</li>
+</ul>
+<p>真机验证采集可用探测工具（无需启动网关）：</p>
+<pre><code class="language-bash">node server/collectors/probe.mjs --type vllm --host spark-0001 --port 8000
+</code></pre>
+<h2>端点契约</h2>
+<p>Base URL 由 <code>VITE_CLUSTER_API_BASE</code> 指定，如 <code>http://spark-master:9000</code>。
+可选鉴权：请求头 <code>Authorization: Bearer &lt;token&gt;</code>。</p>
+<h3>GET /api/cluster/state</h3>
+<p>返回 200 <code>EngineState</code> JSON，前端默认每 1000ms 轮询一次：</p>
+<pre><code class="language-jsonc">{
+  &quot;power&quot;: &quot;on&quot;,                      // &quot;on&quot; | &quot;off&quot; | &quot;rebooting&quot;
+  &quot;models&quot;: {
+    &quot;qwen3-32b&quot;: {
+      &quot;state&quot;: &quot;running&quot;,             // &quot;stopped&quot; | &quot;starting&quot; | &quot;running&quot; | &quot;stopping&quot; | &quot;error&quot;
+      &quot;prefill&quot;: 2850,                // 预填充吞吐 tok/s（实时）
+      &quot;input&quot;: 2120,                  // 输入吞吐 tok/s（实时）
+      &quot;output&quot;: 128,                  // 输出吞吐 tok/s（实时）
+      &quot;startedAt&quot;: 1733300000000,     // ms 时间戳，未运行为 null
+      &quot;autoRestart&quot;: false
+    }
+  },
+  &quot;nodes&quot;: [
+    {
+      &quot;id&quot;: 0,
+      &quot;name&quot;: &quot;spark-0001(01)&quot;,       // 见「节点命名约定」
+      &quot;online&quot;: true,
+      &quot;cpu&quot;: 14.2,                    // CPU 利用率 %
+      &quot;gpu&quot;: 44.1,                    // GPU 利用率 %
+      &quot;mem&quot;: 47.3,                    // 统一内存占用 %
+      &quot;cpuTemp&quot;: 39.2,                // °C
+      &quot;gpuTemp&quot;: 50.4,                // °C
+      &quot;upSecs&quot;: 262080,               // 在线时长（秒）
+      &quot;procs&quot;: [                      // 节点进程/线程列表
+        { &quot;pid&quot;: 18234, &quot;name&quot;: &quot;vllm&quot;, &quot;cpu&quot;: 31.5, &quot;mem&quot;: 12.4, &quot;gpu&quot;: 66.0 }
+      ]
+    }
+  ],
+  &quot;history&quot;: [                        // 吞吐历史，1 秒 1 点，保留 120 点
+    { &quot;t&quot;: 1733300000000, &quot;prefill&quot;: 2850, &quot;input&quot;: 2120, &quot;output&quot;: 128 }
+  ],
+  &quot;logs&quot;: [
+    { &quot;t&quot;: 1733300000000, &quot;level&quot;: &quot;ok&quot;, &quot;msg&quot;: &quot;Qwen3-32B 已就绪 · 部署于 spark-0001(01), spark-5712(02)&quot; }
+  ]
+}
+</code></pre>
+<h3>POST /api/cluster/power</h3>
+<p>请求体：<code>{ &quot;action&quot;: &quot;on&quot; | &quot;off&quot; | &quot;reboot&quot; }</code>
+→ 200 <code>{ &quot;ok&quot;: true }</code>。关机/重启为异步，状态经轮询反映在 <code>power</code> 字段。</p>
+<h3>POST /api/models/start · /stop · /restart</h3>
+<p>请求体：<code>{ &quot;modelId&quot;: &quot;qwen3-32b&quot; }</code>
+→ 200 <code>{ &quot;ok&quot;: true }</code>。模型生命周期为异步，状态经轮询反映在
+<code>models.&lt;id&gt;.state</code> 字段。</p>
+<h2>真实数据来源建议</h2>
+<table>
+<thead>
+<tr>
+<th>数据</th>
+<th>来源</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>吞吐（预填充/输入/输出）</td>
+<td>vLLM <code>/metrics</code> → <code>vllm:prompt_tokens_total</code>、<code>vllm:generation_tokens_total</code>；SGLang <code>/metrics</code> → <code>sglang:prompt_tokens_total</code> 等；Llama.cpp <code>/metrics</code> → <code>llamacpp:prompt_tokens_total</code>，由 Prometheus 折算 rate</td>
+</tr>
+<tr>
+<td>节点 CPU/内存</td>
+<td>node-exporter</td>
+</tr>
+<tr>
+<td>GPU 利用率/显存/温度</td>
+<td>DCGM exporter，或 Redfish <code>/redfish/v1/Chassis/{id}/Thermal</code>、<code>/Power</code></td>
+</tr>
+<tr>
+<td>电源控制</td>
+<td>Redfish <code>/redfish/v1/Systems/{id}/Actions/ComputerSystem.Reset</code>，<code>{ &quot;ResetType&quot;: &quot;On&quot; | &quot;ForceOff&quot; | &quot;GracefulRestart&quot; }</code></td>
+</tr>
+<tr>
+<td>进程/线程</td>
+<td>节点 agent 读 <code>/proc</code> 或 nvitop，汇总为 <code>nodes[].procs</code></td>
+</tr>
+</tbody>
+</table>
+<h2>参考实现</h2>
+<p><code>server/gateway.mjs</code> 是零依赖的最小网关（<code>npm run gateway</code>，默认端口 9000），
+完整实现了上述契约：sim 模式内置轻量模拟器；real 模式通过
+<code>server/collectors/</code>（Prometheus 解析器 + vLLM/SGLang/Llama.cpp 指标映射 +
+采样调度器）抓取真实引擎吞吐，可作为真实网关开发的起点。</p>
+</body></html>

@@ -13,21 +13,36 @@
  * 运行：npm run gateway   （默认端口 9000，PORT 环境变量可改）
  * 前端：.env.local 中设置 VITE_CLUSTER_API_MODE=http
  *       VITE_CLUSTER_API_BASE=http://localhost:9000
+ *
+ * 数据模式（GATEWAY_DATA_MODE）：
+ *   sim  （默认）内置模拟器产生全部数据
+ *   real   模型吞吐由 server/collectors 按 config/cluster.config.json 中
+ *          每个节点的 engines 部署清单抓取真实引擎 /metrics 折算；
+ *          抓不到的实例自动降级为离线。节点 CPU/GPU/温度采集
+ *          （DCGM / node-exporter）暂未接入，仍由模拟器产生。
+ * 配置路径可用 CLUSTER_CONFIG 环境变量覆盖（测试用）。
  */
 import http from 'node:http';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { EngineSampler } from './collectors/sampler.mjs';
 
 const PORT = Number(process.env.PORT ?? 9000);
+const DATA_MODE = process.env.GATEWAY_DATA_MODE ?? 'sim';
 
 // 节点主机名清单与前端共用同一份配置：config/cluster.config.json
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const clusterConfig = JSON.parse(
-  readFileSync(join(__dirname, '..', 'config', 'cluster.config.json'), 'utf8'),
-);
+const configPath = process.env.CLUSTER_CONFIG ?? join(__dirname, '..', 'config', 'cluster.config.json');
+const clusterConfig = JSON.parse(readFileSync(configPath, 'utf8'));
 const NODE_NAMES = clusterConfig.nodes.map(
   (n) => `${n.hostname}(${String(n.seq).padStart(2, '0')})`,
+);
+// 引擎部署清单：哪个节点跑哪个引擎、服务哪个模型
+const deployments = clusterConfig.nodes.flatMap((n, nodeId) =>
+  (n.engines ?? []).map((e) => ({
+    nodeId, hostname: n.hostname, type: e.type, port: e.port, modelId: e.modelId,
+  })),
 );
 const MODELS = [
   { id: 'qwen3-32b', name: 'Qwen3-32B', engine: 'vllm', nodeIds: [0, 1], basePrefill: 2850, baseOutput: 128 },
@@ -57,6 +72,16 @@ function log(level, msg) {
   logs.unshift({ t: Date.now(), level, msg });
   if (logs.length > 60) logs.length = 60;
   console.log(`[gateway] ${level}: ${msg}`);
+}
+
+// ---------- 真实引擎采集器（仅 GATEWAY_DATA_MODE=real）----------
+const sampler = DATA_MODE === 'real'
+  ? new EngineSampler(deployments, { onEvent: log })
+  : null;
+if (sampler) {
+  sampler.start();
+  log('info', `真实采集模式：按配置抓取 ${deployments.length} 个引擎实例的 /metrics`);
+  log('warn', '注意：节点 CPU/GPU/温度/进程采集（DCGM、node-exporter）尚未接入，仍为模拟数据');
 }
 
 // ---------- 模型控制 ----------
@@ -142,10 +167,22 @@ setInterval(() => {
   for (const def of MODELS) {
     const m = models[def.id];
     if (m.state === 'running' && online) {
-      const t = def.basePrefill * phaseLoad;
-      m.prefill = clamp(m.prefill + (t - m.prefill) * 0.3 + rand(60), 0, 99999);
-      m.input = m.prefill * 0.82;
-      m.output = clamp(m.output + (def.baseOutput * phaseLoad - m.output) * 0.25 + rand(3), 0, 9999);
+      if (sampler) {
+        // 真实模式：吞吐来自采集器；该模型所有实例离线时吞吐衰减归 0
+        const agg = sampler.getModel(def.id);
+        if (agg.online > 0) {
+          m.prefill = agg.prefill;
+          m.input = agg.input;
+          m.output = agg.output;
+        } else {
+          m.prefill *= 0.6; m.input *= 0.6; m.output *= 0.6;
+        }
+      } else {
+        const t = def.basePrefill * phaseLoad;
+        m.prefill = clamp(m.prefill + (t - m.prefill) * 0.3 + rand(60), 0, 99999);
+        m.input = m.prefill * 0.82;
+        m.output = clamp(m.output + (def.baseOutput * phaseLoad - m.output) * 0.25 + rand(3), 0, 9999);
+      }
       tp += m.prefill; ti += m.input; to += m.output;
     } else {
       m.prefill *= 0.6; m.input *= 0.6; m.output *= 0.6;
@@ -214,6 +251,6 @@ const server = http.createServer((req, res) => {
 });
 
 server.listen(PORT, () => {
-  console.log(`[gateway] DGX Spark 控制面网关已启动: http://localhost:${PORT}`);
+  console.log(`[gateway] DGX Spark 控制面网关已启动: http://localhost:${PORT} · 数据模式 ${DATA_MODE}`);
   startModel('qwen3-32b'); // 默认拉起一个模型
 });

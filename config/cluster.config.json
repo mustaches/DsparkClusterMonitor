@@ -1,10 +1,44 @@
 {
   "$schema": "./cluster.config.schema.json",
-  "comment": "DGX Spark 集群节点清单。接真实集群时，把 hostname 改成实际主机名即可；前端模拟引擎与 server/gateway.mjs 都会读取本文件。节点显示名规则：<hostname>(<seq 两位序号>)，如 spark-0001(01)。",
+  "comment": "DGX Spark 集群节点与引擎部署清单。接真实集群时，把 hostname 改成实际主机名、engines 改成实际部署即可；前端模拟引擎与 server/gateway.mjs 都会读取本文件。节点显示名规则：<hostname>(<seq 两位序号>)，如 spark-0001(01)。",
   "nodes": [
-    { "hostname": "spark-0001", "seq": 1 },
-    { "hostname": "spark-5712", "seq": 2 },
-    { "hostname": "spark-5733", "seq": 3 },
-    { "hostname": "spark-5746", "seq": 4 }
+    {
+      "hostname": "spark-0001",
+      "seq": 1,
+      "engines": [
+        { "type": "vllm", "port": 8000, "modelId": "qwen3-32b" },
+        { "type": "vllm", "port": 8001, "modelId": "llama33-70b" },
+        { "type": "sglang", "port": 30000, "modelId": "qwen25-72b" }
+      ]
+    },
+    {
+      "hostname": "spark-5712",
+      "seq": 2,
+      "engines": [
+        { "type": "vllm", "port": 8000, "modelId": "qwen3-32b" },
+        { "type": "vllm", "port": 8001, "modelId": "llama33-70b" },
+        { "type": "sglang", "port": 30000, "modelId": "ds-r1-32b" },
+        { "type": "sglang", "port": 30001, "modelId": "qwen25-72b" }
+      ]
+    },
+    {
+      "hostname": "spark-5733",
+      "seq": 3,
+      "engines": [
+        { "type": "vllm", "port": 8001, "modelId": "llama33-70b" },
+        { "type": "sglang", "port": 30000, "modelId": "ds-r1-32b" },
+        { "type": "sglang", "port": 30001, "modelId": "qwen25-72b" },
+        { "type": "llamacpp", "port": 8080, "modelId": "llama31-8b" }
+      ]
+    },
+    {
+      "hostname": "spark-5746",
+      "seq": 4,
+      "engines": [
+        { "type": "vllm", "port": 8001, "modelId": "llama33-70b" },
+        { "type": "sglang", "port": 30001, "modelId": "qwen25-72b" },
+        { "type": "llamacpp", "port": 8080, "modelId": "mistral-24b" }
+      ]
+    }
   ]
 }

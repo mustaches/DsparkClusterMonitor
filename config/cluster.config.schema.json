@@ -22,6 +22,32 @@
             "minimum": 1,
             "maximum": 99,
             "description": "节点序号，显示时格式化为两位数字"
+          },
+          "engines": {
+            "type": "array",
+            "description": "本节点上部署的推理引擎实例（真实采集模式 GATEWAY_DATA_MODE=real 使用）",
+            "items": {
+              "type": "object",
+              "required": ["type", "modelId"],
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": ["vllm", "sglang", "llamacpp"],
+                  "description": "推理引擎类型"
+                },
+                "port": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 65535,
+                  "description": "引擎 HTTP 端口（缺省：vllm 8000 / sglang 30000 / llamacpp 8080）"
+                },
+                "modelId": {
+                  "type": "string",
+                  "description": "该实例服务的模型 ID，对应面板模型清单"
+                }
+              },
+              "additionalProperties": false
+            }
           }
         },
         "additionalProperties": false
