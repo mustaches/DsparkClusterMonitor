@@ -182,7 +182,7 @@ button:focus-visible, select:focus-visible { outline: 2px solid var(--accent); o
 .power-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
 .power-grid .btn { height: 38px; }
 
-.cluster-mini { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.cluster-mini { display: grid; grid-template-columns: repeat(auto-fit, minmax(64px, 1fr)); gap: 8px; }
 .mini-node {
   border: 1px solid var(--border);
   border-radius: 11px;
@@ -316,7 +316,7 @@ button:focus-visible, select:focus-visible { outline: 2px solid var(--accent); o
 .chart-canvas-wrap canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 
 /* ---------- 节点 ---------- */
-.node-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-top: 14px; }
+.node-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; margin-top: 14px; }
 .node-card {
   padding: 16px 18px;
   display: flex;

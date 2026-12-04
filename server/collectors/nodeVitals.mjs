@@ -140,6 +140,7 @@ export class NodeVitalsSampler {
     const memAvail = sumWhere(ne, 'node_memory_MemAvailable_bytes');
     if (memTotal > 0 && memAvail !== null) {
       v.mem = clamp(100 * (1 - memAvail / memTotal), 0, 100);
+      v.memTotalGB = Math.round(memTotal / 1073741824); // 实测统一内存总量
     }
 
     // CPU 温度（best-effort：hwmon 传感器剔除明显非 CPU 来源后取最大值）

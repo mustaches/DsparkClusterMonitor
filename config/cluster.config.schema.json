@@ -1,9 +1,28 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "title": "DGX Spark Cluster 节点配置",
+  "title": "DGX Spark Cluster 集群配置",
   "type": "object",
   "required": ["nodes"],
   "properties": {
+    "models": {
+      "type": "array",
+      "description": "模型目录。sim 模式完整使用；real 模式下网关会以 /v1/models 自动发现的真实模型名为准，此处缺失的字段自动补占位",
+      "items": {
+        "type": "object",
+        "required": ["id", "name", "engine"],
+        "properties": {
+          "id": { "type": "string", "description": "模型 ID（控制指令与状态键），小写" },
+          "name": { "type": "string", "description": "显示名" },
+          "engine": { "type": "string", "enum": ["vllm", "sglang", "llamacpp"] },
+          "size": { "type": "string", "description": "参数量，如 32B" },
+          "quant": { "type": "string", "description": "量化方式，如 FP8" },
+          "ctx": { "type": "string", "description": "上下文长度，如 128K" },
+          "basePrefill": { "type": "number", "description": "sim 模式基准预填充吞吐 tok/s" },
+          "baseOutput": { "type": "number", "description": "sim 模式基准输出吞吐 tok/s" }
+        },
+        "additionalProperties": false
+      }
+    },
     "nodes": {
       "type": "array",
       "minItems": 1,
@@ -23,12 +42,17 @@
             "maximum": 99,
             "description": "节点序号，显示时格式化为两位数字"
           },
+          "memTotalGB": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "统一内存总量 GB（缺省 128；real 模式以 node-exporter 实测为准）"
+          },
           "engines": {
             "type": "array",
             "description": "本节点上部署的推理引擎实例（真实采集模式 GATEWAY_DATA_MODE=real 使用）",
             "items": {
               "type": "object",
-              "required": ["type", "modelId"],
+              "required": ["type"],
               "properties": {
                 "type": {
                   "type": "string",
@@ -43,7 +67,7 @@
                 },
                 "modelId": {
                   "type": "string",
-                  "description": "该实例服务的模型 ID，对应面板模型清单"
+                  "description": "该实例服务的模型 ID。可省略：real 模式自动通过 /v1/models 发现；sim 模式省略时该实例不参与部署推导"
                 }
               },
               "additionalProperties": false

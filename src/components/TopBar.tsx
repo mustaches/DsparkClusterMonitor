@@ -30,12 +30,12 @@ export function TopBar() {
         <div className="brand-mark"><img src="/nvidia-eye.png" alt="NVIDIA" className="brand-logo" /></div>
         <div>
           <h1>DGX Spark Cluster</h1>
-          <small>推理集群监控控制台 · 4 × GB10 Grace Blackwell</small>
+          <small>推理集群监控控制台 · {s.nodes.length} 节点</small>
         </div>
       </div>
       <div className="topbar-spacer" />
       <span className="pill"><span className={`dot ${p.dot}`} />集群{p.text}</span>
-      <span className="pill"><span className={`dot ${online === 4 ? 'dot-on' : online === 0 ? 'dot-off' : 'dot-busy'}`} />节点 {online}/4 在线</span>
+      <span className="pill"><span className={`dot ${online === s.nodes.length ? 'dot-on' : online === 0 ? 'dot-off' : 'dot-busy'}`} />节点 {online}/{s.nodes.length} 在线</span>
       <span className="pill"><span className={`dot ${running > 0 ? 'dot-on' : 'dot-off'}`} />{running} 个模型服务中</span>
       <button className="btn" onClick={() => cluster.togglePause()} title={s.paused ? '恢复实时数据流' : '暂停实时数据流'}>
         {s.paused ? <IconPlay size={14} /> : <IconPause size={14} />}

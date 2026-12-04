@@ -45,14 +45,20 @@ const deployments = clusterConfig.nodes.flatMap((n, nodeId) =>
     nodeId, hostname: n.hostname, type: e.type, port: e.port, modelId: e.modelId,
   })),
 );
-const MODELS = [
-  { id: 'qwen3-32b', name: 'Qwen3-32B', engine: 'vllm', nodeIds: [0, 1], basePrefill: 2850, baseOutput: 128 },
-  { id: 'llama33-70b', name: 'Llama-3.3-70B-Instruct', engine: 'vllm', nodeIds: [0, 1, 2, 3], basePrefill: 1720, baseOutput: 76 },
-  { id: 'ds-r1-32b', name: 'DeepSeek-R1-Distill-Qwen-32B', engine: 'sglang', nodeIds: [1, 2], basePrefill: 2620, baseOutput: 118 },
-  { id: 'qwen25-72b', name: 'Qwen2.5-72B-Instruct', engine: 'sglang', nodeIds: [0, 1, 2, 3], basePrefill: 1580, baseOutput: 68 },
-  { id: 'llama31-8b', name: 'Llama-3.1-8B-Instruct', engine: 'llamacpp', nodeIds: [2], basePrefill: 980, baseOutput: 52 },
-  { id: 'mistral-24b', name: 'Mistral-Small-3.2-24B', engine: 'llamacpp', nodeIds: [3], basePrefill: 1240, baseOutput: 61 },
-];
+// 模型目录：来自配置文件；部署节点由 engines 清单中的 modelId 反推（单一声明处）。
+// real 模式下自动发现的模型会追加进 catalog（见 syncDiscoveredModels）。
+const MODELS = (clusterConfig.models ?? []).map((m) => ({
+  id: m.id,
+  name: m.name,
+  engine: m.engine,
+  size: m.size ?? '—',
+  quant: m.quant ?? '—',
+  ctx: m.ctx ?? '—',
+  nodeIds: [...new Set(deployments.filter((d) => d.modelId === m.id).map((d) => d.nodeId))],
+  basePrefill: m.basePrefill ?? 1500,
+  baseOutput: m.baseOutput ?? 80,
+}));
+const catalog = [...MODELS];
 
 const rand = (s = 1) => (Math.random() - 0.5) * 2 * s;
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
@@ -60,10 +66,11 @@ const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 // ---------- 状态 ----------
 let power = 'on';
 const models = {};
-for (const m of MODELS) models[m.id] = { state: 'stopped', prefill: 0, input: 0, output: 0, startedAt: null, autoRestart: false };
-const nodes = NODE_NAMES.map((name, id) => ({
-  id, name, online: true,
-  cpu: 12, gpu: 5, mem: 24, cpuTemp: 39, gpuTemp: 37, upSecs: 3600 + id * 600, procs: [],
+for (const m of catalog) models[m.id] = { state: 'stopped', prefill: 0, input: 0, output: 0, startedAt: null, autoRestart: false };
+const nodes = clusterConfig.nodes.map((cfg, id) => ({
+  id, name: NODE_NAMES[id], online: true,
+  cpu: 12, gpu: 5, mem: 24, memTotalGB: cfg.memTotalGB ?? 128,
+  cpuTemp: 39, gpuTemp: 37, upSecs: 3600 + id * 600, procs: [],
 }));
 const history = [];
 const logs = [];
@@ -94,7 +101,7 @@ if (sampler || vitalsSampler) {
 // ---------- 模型控制 ----------
 function startModel(id) {
   const m = models[id];
-  const def = MODELS.find((d) => d.id === id);
+  const def = catalog.find((d) => d.id === id);
   if (!m || !def || power !== 'on' || m.state === 'running' || m.state === 'starting') return;
   m.state = 'starting';
   m.autoRestart = true;
@@ -109,7 +116,7 @@ function startModel(id) {
 }
 function stopModel(id) {
   const m = models[id];
-  const def = MODELS.find((d) => d.id === id);
+  const def = catalog.find((d) => d.id === id);
   if (!m || !def) return;
   m.state = 'stopping';
   m.autoRestart = false;
@@ -138,9 +145,27 @@ function powerOn() {
   setTimeout(() => {
     power = 'on';
     for (const n of nodes) { n.online = true; n.upSecs = 0; }
-    for (const def of MODELS) if (models[def.id].autoRestart) startModel(def.id);
+    for (const def of catalog) if (models[def.id].autoRestart) startModel(def.id);
     log('ok', '网关：集群就绪');
   }, 4000);
+}
+
+// ---------- real 模式：自动发现的模型动态入目录 ----------
+function syncDiscoveredModels() {
+  if (!sampler) return;
+  for (const d of sampler.discovered()) {
+    if (models[d.modelId]) continue;
+    models[d.modelId] = { state: 'running', prefill: 0, input: 0, output: 0, startedAt: null, autoRestart: false };
+    const nodeIds = [...new Set(
+      sampler.targets.filter((t) => (t.modelId ?? t.servedModel?.id) === d.modelId).map((t) => t.nodeId),
+    )];
+    catalog.push({
+      id: d.modelId, name: d.name, engine: d.type,
+      size: '—', quant: '—', ctx: '—',
+      nodeIds, basePrefill: 1500, baseOutput: 80,
+    });
+    log('ok', `目录新增自动发现模型：${d.name}（${d.type} · ${nodeIds.length} 节点）`);
+  }
 }
 
 // ---------- 1Hz 模拟 ----------
@@ -150,7 +175,7 @@ function buildProcs(n) {
     { pid: 3200, name: 'dcgm-exporter', threads: 12, cpu: 1.5, gpu: 0, mem: 132 },
     { pid: 3100, name: 'node-exporter', threads: 8, cpu: 1.1, gpu: 0, mem: 48 },
   ];
-  MODELS.forEach((def, mi) => {
+  catalog.forEach((def, mi) => {
     const m = models[def.id];
     if (!def.nodeIds.includes(n.id) || m.state !== 'running') return;
     procs.push({
@@ -167,11 +192,12 @@ function buildProcs(n) {
 
 setInterval(() => {
   phase += 0.03;
+  syncDiscoveredModels(); // real 模式下把 /v1/models 新发现的模型并入目录
   const online = power === 'on';
   const phaseLoad = 0.75 + 0.25 * Math.sin(phase);
 
   let tp = 0, ti = 0, to = 0;
-  for (const def of MODELS) {
+  for (const def of catalog) {
     const m = models[def.id];
     if (m.state === 'running' && online) {
       if (sampler) {
@@ -205,6 +231,7 @@ setInterval(() => {
         continue;
       }
       if (v.upSecs != null) n.upSecs = v.upSecs; else n.upSecs++;
+      if (v.memTotalGB != null) n.memTotalGB = v.memTotalGB;
       if (v.cpu != null) n.cpu = v.cpu;
       if (v.gpu != null) n.gpu = v.gpu;
       if (v.mem != null) n.mem = v.mem;
@@ -216,7 +243,7 @@ setInterval(() => {
     if (!n.online) { n.cpu *= 0.5; n.gpu *= 0.5; n.mem *= 0.7; n.procs = []; continue; }
     n.upSecs++;
     let gpuT = 6, cpuT = 10, memT = 24;
-    for (const def of MODELS) {
+    for (const def of catalog) {
       const m = models[def.id];
       if (!def.nodeIds.includes(n.id)) continue;
       if (m.state === 'running') { const s = 1 / def.nodeIds.length; gpuT += 80 * s; cpuT += 14 * s; memT += 46 * s; }
@@ -249,7 +276,7 @@ const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
 
   if (req.method === 'GET' && url.pathname === '/api/cluster/state') {
-    send(res, 200, { power, models, nodes, history, logs });
+    send(res, 200, { power, catalog, models, nodes, history, logs });
     return;
   }
   if (req.method === 'POST') {

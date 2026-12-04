@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { useSim } from '../hooks/useSim';
-import { cluster, ENGINES, MODELS, fmtNum, type EngineId } from '../api';
+import { cluster, ENGINES, fmtNum, type EngineId, type ModelRuntime } from '../api';
 import { IconLayers, IconPlay, IconStop, IconReboot } from './icons';
+
+const IDLE: ModelRuntime = { state: 'stopped', prefill: 0, input: 0, output: 0, startedAt: null, autoRestart: false };
 
 const STATE_BADGE: Record<string, { cls: string; text: string }> = {
   running: { cls: 'badge-running', text: '运行中' },
@@ -14,7 +16,8 @@ export function ModelControl() {
   const s = useSim();
   const [engine, setEngine] = useState<EngineId>('vllm');
 
-  const models = MODELS.filter((m) => m.engine === engine);
+  // 模型目录由数据源下发（sim 配置 / 真实网关自动发现），前端不写死
+  const models = s.catalog.filter((m) => m.engine === engine);
   const powerOn = s.power === 'on';
 
   return (
@@ -40,7 +43,7 @@ export function ModelControl() {
 
       <div className="model-list">
         {models.map((def) => {
-          const m = s.models[def.id];
+          const m = s.models[def.id] ?? IDLE;
           const badge = STATE_BADGE[m.state];
           const busyState = m.state === 'starting' || m.state === 'stopping';
           return (

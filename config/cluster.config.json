@@ -1,120 +1,60 @@
 {
   "$schema": "./cluster.config.schema.json",
-  "comment": "DGX Spark 集群节点与引擎部署清单。接真实集群时，把 hostname 改成实际主机名、engines 改成实际部署即可；前端模拟引擎与 server/gateway.mjs 都会读取本文件。节点显示名规则：<hostname>(<seq 两位序号>)，如 spark-0001(01)。",
+  "comment": "DGX Spark 集群唯一真相来源：节点、引擎部署、模型目录全部在此声明。接真实集群时改本文件即可：hostname 换成实际主机名、engines 换成实际部署（modelId 可省略，real 模式网关会通过 /v1/models 自动发现模型名）、models 换成实际模型目录。前端模拟引擎与 server/gateway.mjs 都读取本文件。节点显示名规则：<hostname>(<seq 两位序号>)。",
+  "models": [
+    { "id": "qwen3-32b", "name": "Qwen3-32B", "engine": "vllm", "size": "32B", "quant": "FP8", "ctx": "128K", "basePrefill": 2850, "baseOutput": 128 },
+    { "id": "llama33-70b", "name": "Llama-3.3-70B-Instruct", "engine": "vllm", "size": "70B", "quant": "NVFP4", "ctx": "128K", "basePrefill": 1720, "baseOutput": 76 },
+    { "id": "ds-r1-32b", "name": "DeepSeek-R1-Distill-Qwen-32B", "engine": "sglang", "size": "32B", "quant": "FP8", "ctx": "64K", "basePrefill": 2620, "baseOutput": 118 },
+    { "id": "qwen25-72b", "name": "Qwen2.5-72B-Instruct", "engine": "sglang", "size": "72B", "quant": "GPTQ-Int4", "ctx": "32K", "basePrefill": 1580, "baseOutput": 68 },
+    { "id": "llama31-8b", "name": "Llama-3.1-8B-Instruct", "engine": "llamacpp", "size": "8B", "quant": "Q8_0 GGUF", "ctx": "128K", "basePrefill": 980, "baseOutput": 52 },
+    { "id": "mistral-24b", "name": "Mistral-Small-3.2-24B", "engine": "llamacpp", "size": "24B", "quant": "Q6_K GGUF", "ctx": "32K", "basePrefill": 1240, "baseOutput": 61 }
+  ],
   "nodes": [
     {
       "hostname": "spark-0001",
       "seq": 1,
+      "memTotalGB": 128,
       "engines": [
-        {
-          "type": "vllm",
-          "port": 8000,
-          "modelId": "qwen3-32b"
-        },
-        {
-          "type": "vllm",
-          "port": 8001,
-          "modelId": "llama33-70b"
-        },
-        {
-          "type": "sglang",
-          "port": 30000,
-          "modelId": "qwen25-72b"
-        }
+        { "type": "vllm", "port": 8000, "modelId": "qwen3-32b" },
+        { "type": "vllm", "port": 8001, "modelId": "llama33-70b" },
+        { "type": "sglang", "port": 30000, "modelId": "qwen25-72b" }
       ],
-      "exporters": {
-        "node": 9100,
-        "dcgm": 9400,
-        "process": 9256
-      }
+      "exporters": { "node": 9100, "dcgm": 9400, "process": 9256 }
     },
     {
       "hostname": "spark-5712",
       "seq": 2,
+      "memTotalGB": 128,
       "engines": [
-        {
-          "type": "vllm",
-          "port": 8000,
-          "modelId": "qwen3-32b"
-        },
-        {
-          "type": "vllm",
-          "port": 8001,
-          "modelId": "llama33-70b"
-        },
-        {
-          "type": "sglang",
-          "port": 30000,
-          "modelId": "ds-r1-32b"
-        },
-        {
-          "type": "sglang",
-          "port": 30001,
-          "modelId": "qwen25-72b"
-        }
+        { "type": "vllm", "port": 8000, "modelId": "qwen3-32b" },
+        { "type": "vllm", "port": 8001, "modelId": "llama33-70b" },
+        { "type": "sglang", "port": 30000, "modelId": "ds-r1-32b" },
+        { "type": "sglang", "port": 30001, "modelId": "qwen25-72b" }
       ],
-      "exporters": {
-        "node": 9100,
-        "dcgm": 9400,
-        "process": 9256
-      }
+      "exporters": { "node": 9100, "dcgm": 9400, "process": 9256 }
     },
     {
       "hostname": "spark-5733",
       "seq": 3,
+      "memTotalGB": 128,
       "engines": [
-        {
-          "type": "vllm",
-          "port": 8001,
-          "modelId": "llama33-70b"
-        },
-        {
-          "type": "sglang",
-          "port": 30000,
-          "modelId": "ds-r1-32b"
-        },
-        {
-          "type": "sglang",
-          "port": 30001,
-          "modelId": "qwen25-72b"
-        },
-        {
-          "type": "llamacpp",
-          "port": 8080,
-          "modelId": "llama31-8b"
-        }
+        { "type": "vllm", "port": 8001, "modelId": "llama33-70b" },
+        { "type": "sglang", "port": 30000, "modelId": "ds-r1-32b" },
+        { "type": "sglang", "port": 30001, "modelId": "qwen25-72b" },
+        { "type": "llamacpp", "port": 8080, "modelId": "llama31-8b" }
       ],
-      "exporters": {
-        "node": 9100,
-        "dcgm": 9400,
-        "process": 9256
-      }
+      "exporters": { "node": 9100, "dcgm": 9400, "process": 9256 }
     },
     {
       "hostname": "spark-5746",
       "seq": 4,
+      "memTotalGB": 128,
       "engines": [
-        {
-          "type": "vllm",
-          "port": 8001,
-          "modelId": "llama33-70b"
-        },
-        {
-          "type": "sglang",
-          "port": 30001,
-          "modelId": "qwen25-72b"
-        },
-        {
-          "type": "llamacpp",
-          "port": 8080,
-          "modelId": "mistral-24b"
-        }
+        { "type": "vllm", "port": 8001, "modelId": "llama33-70b" },
+        { "type": "sglang", "port": 30001, "modelId": "qwen25-72b" },
+        { "type": "llamacpp", "port": 8080, "modelId": "mistral-24b" }
       ],
-      "exporters": {
-        "node": 9100,
-        "dcgm": 9400,
-        "process": 9256
-      }
+      "exporters": { "node": 9100, "dcgm": 9400, "process": 9256 }
     }
   ]
 }

@@ -28,8 +28,8 @@ export function NodeGrid() {
 
             <div className="mem-bar-wrap">
               <div className="mem-bar-label">
-                <span>统一内存 128GB</span>
-                <span className="mono">{((n.mem / 100) * 128).toFixed(0)} GB / {Math.round(n.mem)}%</span>
+                <span>统一内存 {n.memTotalGB}GB</span>
+                <span className="mono">{((n.mem / 100) * n.memTotalGB).toFixed(0)} GB / {Math.round(n.mem)}%</span>
               </div>
               <div className="mem-bar"><div style={{ width: `${n.mem}%` }} /></div>
             </div>

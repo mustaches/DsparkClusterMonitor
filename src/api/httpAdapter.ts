@@ -1,10 +1,9 @@
 import type { ClusterAdapter } from './types';
 import {
-  MODELS,
+  NODE_MEM_GB,
   NODE_NAMES,
   type EngineState,
   type LogEntry,
-  type ModelRuntime,
   type NodeRuntime,
 } from '../sim/engine';
 
@@ -159,24 +158,22 @@ export class HttpAdapter implements ClusterAdapter {
     clearInterval(this.timer);
   }
 
-  // ---------- 初始空状态（等待首次轮询填充）----------
+  // ---------- 初始空状态（等待首次轮询填充；目录与模型清单以网关下发为准）----------
   private initialState(): EngineState {
-    const models: Record<string, ModelRuntime> = {};
-    for (const m of MODELS) {
-      models[m.id] = { state: 'stopped', prefill: 0, input: 0, output: 0, startedAt: null, autoRestart: false };
-    }
     const nodes: NodeRuntime[] = NODE_NAMES.map((name, id) => ({
       id, name, online: false,
-      cpu: 0, gpu: 0, mem: 0, cpuTemp: 0, gpuTemp: 0, upSecs: 0, procs: [],
+      cpu: 0, gpu: 0, mem: 0, memTotalGB: NODE_MEM_GB[id] ?? 128,
+      cpuTemp: 0, gpuTemp: 0, upSecs: 0, procs: [],
     }));
     return {
       power: 'off',
-      models,
+      catalog: [],
+      models: {},
       nodes,
       history: [],
       logs: [{ t: Date.now(), level: 'info', msg: `HTTP 模式：正在连接 ${this.cfg.baseUrl} …` }],
       paused: false,
-      selectedModel: MODELS[0]?.id ?? '',
+      selectedModel: '',
       tickCount: 0,
     };
   }

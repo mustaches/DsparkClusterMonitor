@@ -48,6 +48,7 @@ export interface NodeRuntime {
   cpu: number;      // %
   gpu: number;      // %
   mem: number;      // %
+  memTotalGB: number; // 统一内存总量（GB）
   cpuTemp: number;  // °C
   gpuTemp: number;  // °C
   upSecs: number;
@@ -73,21 +74,40 @@ export const ENGINES: EngineMeta[] = [
   { id: 'llamacpp', label: 'Llama.cpp', version: 'b7266' },
 ];
 
-export const MODELS: ModelDef[] = [
-  { id: 'qwen3-32b', engine: 'vllm', name: 'Qwen3-32B', size: '32B', quant: 'FP8', ctx: '128K', nodeIds: [0, 1], basePrefill: 2850, baseOutput: 128 },
-  { id: 'llama33-70b', engine: 'vllm', name: 'Llama-3.3-70B-Instruct', size: '70B', quant: 'NVFP4', ctx: '128K', nodeIds: [0, 1, 2, 3], basePrefill: 1720, baseOutput: 76 },
-  { id: 'ds-r1-32b', engine: 'sglang', name: 'DeepSeek-R1-Distill-Qwen-32B', size: '32B', quant: 'FP8', ctx: '64K', nodeIds: [1, 2], basePrefill: 2620, baseOutput: 118 },
-  { id: 'qwen25-72b', engine: 'sglang', name: 'Qwen2.5-72B-Instruct', size: '72B', quant: 'GPTQ-Int4', ctx: '32K', nodeIds: [0, 1, 2, 3], basePrefill: 1580, baseOutput: 68 },
-  { id: 'llama31-8b', engine: 'llamacpp', name: 'Llama-3.1-8B-Instruct', size: '8B', quant: 'Q8_0 GGUF', ctx: '128K', nodeIds: [2], basePrefill: 980, baseOutput: 52 },
-  { id: 'mistral-24b', engine: 'llamacpp', name: 'Mistral-Small-3.2-24B', size: '24B', quant: 'Q6_K GGUF', ctx: '32K', nodeIds: [3], basePrefill: 1240, baseOutput: 61 },
-];
-
 import clusterConfig from '../../config/cluster.config.json';
 
 /** 节点显示名：<hostname>(<两位序号>)，如 spark-0001(01)。主机名清单见 config/cluster.config.json */
 export const NODE_NAMES: string[] = clusterConfig.nodes.map(
   (n) => `${n.hostname}(${String(n.seq).padStart(2, '0')})`,
 );
+
+/** 每节点统一内存总量 GB（配置缺省 128） */
+export const NODE_MEM_GB: number[] = clusterConfig.nodes.map((n) => n.memTotalGB ?? 128);
+
+/** 模型部署推导：modelId → 部署节点 id 列表（来自各节点 engines 清单，单一声明处） */
+function deriveNodeIds(modelId: string): number[] {
+  const ids: number[] = [];
+  clusterConfig.nodes.forEach((n, i) => {
+    if ((n.engines ?? []).some((e) => e.modelId === modelId)) ids.push(i);
+  });
+  return ids;
+}
+
+/**
+ * 模型目录：全部来自 config/cluster.config.json。
+ * 部署节点不写死，由每个节点 engines 清单中的 modelId 反推。
+ */
+export const MODELS: ModelDef[] = (clusterConfig.models ?? []).map((m) => ({
+  id: m.id,
+  engine: m.engine as EngineId,
+  name: m.name,
+  size: m.size ?? '—',
+  quant: m.quant ?? '—',
+  ctx: m.ctx ?? '—',
+  nodeIds: deriveNodeIds(m.id),
+  basePrefill: m.basePrefill ?? 1500,
+  baseOutput: m.baseOutput ?? 80,
+}));
 export const HISTORY_LEN = 120; // 秒
 const AMBIENT_TEMP = 27;
 
@@ -96,6 +116,8 @@ function clamp(v: number, lo: number, hi: number) { return Math.min(hi, Math.max
 
 export interface EngineState {
   power: PowerState;
+  /** 模型目录（拓扑相关元数据），由数据源下发，前端不写死 */
+  catalog: ModelDef[];
   models: Record<string, ModelRuntime>;
   nodes: NodeRuntime[];
   history: Sample[];
@@ -120,11 +142,12 @@ export class SimEngine {
     }
     this.state = {
       power: 'on',
+      catalog: MODELS,
       models,
       nodes: NODE_NAMES.map((name, id) => ({
         id, name, online: true,
         cpu: 12 + Math.random() * 8, gpu: 4 + Math.random() * 4,
-        mem: 22 + Math.random() * 6,
+        mem: 22 + Math.random() * 6, memTotalGB: NODE_MEM_GB[id] ?? 128,
         cpuTemp: 38 + Math.random() * 3, gpuTemp: 36 + Math.random() * 3,
         upSecs: 86400 * 3 + id * 3777,
         procs: [],
@@ -132,12 +155,12 @@ export class SimEngine {
       history: [],
       logs: [],
       paused: false,
-      selectedModel: 'qwen3-32b',
+      selectedModel: MODELS[0]?.id ?? '',
       tickCount: 0,
     };
-    this.log('ok', '集群已上线 · 4 × DGX Spark (GB10 Grace Blackwell)');
+    this.log('ok', `集群已上线 · ${NODE_NAMES.length} × DGX Spark`);
     // 默认启动一个模型，让首屏有数据
-    this.startModel('qwen3-32b', true);
+    if (MODELS.length > 0) this.startModel(MODELS[0].id, true);
     this.timer = setInterval(() => this.tick(), 1000);
   }
 
@@ -405,7 +428,7 @@ function buildProcs(n: NodeRuntime, models: Record<string, ModelRuntime>): ProcI
     const loading = m.state === 'starting';
     const share = 1 / def.nodeIds.length;
     const intensity = loading ? 0.4 : clamp(m.prefill / def.basePrefill, 0.2, 2.2);
-    const modelMemMB = ((def.size === '8B' ? 18 : def.size === '24B' ? 34 : def.size === '32B' ? 48 : 78) / 100) * 128 * 1024 * share;
+    const modelMemMB = ((def.size === '8B' ? 18 : def.size === '24B' ? 34 : def.size === '32B' ? 48 : 78) / 100) * n.memTotalGB * 1024 * share;
     const base = 20000 + mi * 1000 + n.id * 100;
     const gpu = loading ? 30 * share : n.gpu * 0.86 * (intensity > 1.2 ? 1 : 0.9 + rand(0.05));
     const cpuW = loading ? 30 * share : (10 + 14 * share * Math.min(intensity, 1.5)) * (0.9 + rand(0.1));

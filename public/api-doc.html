@@ -26,17 +26,24 @@
 改为实际主机名；<code>seq</code> 为 1–99 的整数，显示时补零为两位。</li>
 <li><code>EngineState.nodes[].name</code> 必须遵循该格式，<code>nodes[].id</code> 为配置数组下标（从 0 开始）。</li>
 </ul>
-<h2>引擎部署拓扑</h2>
-<p>不同节点可能部署不同推理引擎（vLLM / SGLang / Llama.cpp）。部署清单
-同样维护在 <code>config/cluster.config.json</code> 每个节点的 <code>engines</code> 字段：</p>
+<h2>集群拓扑与模型目录</h2>
+<p>面板不写死任何拓扑假设：节点数、主机名、引擎部署、模型目录、内存规格
+全部声明在 <code>config/cluster.config.json</code>（唯一真相来源），任意拓扑的
+Spark 集群只需改这一个文件：</p>
 <pre><code class="language-jsonc">{
+  &quot;models&quot;: [   // 模型目录：sim 模式完整使用；real 模式可留空，由网关自动发现
+    { &quot;id&quot;: &quot;qwen3-32b&quot;, &quot;name&quot;: &quot;Qwen3-32B&quot;, &quot;engine&quot;: &quot;vllm&quot;,
+      &quot;size&quot;: &quot;32B&quot;, &quot;quant&quot;: &quot;FP8&quot;, &quot;ctx&quot;: &quot;128K&quot;,
+      &quot;basePrefill&quot;: 2850, &quot;baseOutput&quot;: 128 }
+  ],
   &quot;nodes&quot;: [
     {
       &quot;hostname&quot;: &quot;spark-0001&quot;,
       &quot;seq&quot;: 1,
+      &quot;memTotalGB&quot;: 128,          // 统一内存总量；real 模式以 node-exporter 实测为准
       &quot;engines&quot;: [
         { &quot;type&quot;: &quot;vllm&quot;,   &quot;port&quot;: 8000,  &quot;modelId&quot;: &quot;qwen3-32b&quot; },
-        { &quot;type&quot;: &quot;sglang&quot;, &quot;port&quot;: 30000, &quot;modelId&quot;: &quot;qwen25-72b&quot; }
+        { &quot;type&quot;: &quot;sglang&quot;, &quot;port&quot;: 30000 } // modelId 可省略 → 自动发现
       ],
       &quot;exporters&quot;: { &quot;node&quot;: 9100, &quot;dcgm&quot;: 9400, &quot;process&quot;: 9256 }
     }
@@ -44,11 +51,13 @@
 }
 </code></pre>
 <ul>
-<li><code>type</code>：<code>vllm</code> | <code>sglang</code> | <code>llamacpp</code></li>
-<li><code>port</code>：引擎 HTTP 端口（缺省：vllm 8000 / sglang 30000 / llamacpp 8080）</li>
-<li><code>modelId</code>：该实例服务的模型 ID；同一模型多节点部署（张量并行）时，
-在多个节点各声明一条，采集速率自动求和</li>
-<li><code>exporters</code>：本节点监控 exporter 端口，见「节点 exporter 要求」</li>
+<li><code>type</code>：<code>vllm</code> | <code>sglang</code> | <code>llamacpp</code>；<code>port</code> 缺省：vllm 8000 / sglang 30000 / llamacpp 8080</li>
+<li><code>modelId</code>：该实例服务的模型 ID，<strong>可省略</strong>——real 模式网关首次连通后通过
+OpenAI 兼容接口 <code>GET /v1/models</code> 自动发现实际模型名（三种引擎均支持），
+归一化为 ID 并自动加入目录；与配置不一致时以配置为准并告警</li>
+<li>模型部署节点不写死：由所有节点 <code>engines</code> 清单中的 <code>modelId</code> 反推；
+同一模型多节点部署（张量并行）时速率自动求和</li>
+<li><code>EngineState.catalog</code> 随每次状态下发，前端按目录动态渲染模型卡片</li>
 </ul>
 <h2>真实采集模式（网关）</h2>
 <p>网关支持两种数据模式，由环境变量 <code>GATEWAY_DATA_MODE</code> 控制：</p>
@@ -156,6 +165,11 @@
 <p>返回 200 <code>EngineState</code> JSON，前端默认每 1000ms 轮询一次：</p>
 <pre><code class="language-jsonc">{
   &quot;power&quot;: &quot;on&quot;,                      // &quot;on&quot; | &quot;off&quot; | &quot;rebooting&quot;
+  &quot;catalog&quot;: [                        // 模型目录（拓扑元数据，前端按此渲染）
+    { &quot;id&quot;: &quot;qwen3-32b&quot;, &quot;name&quot;: &quot;Qwen3-32B&quot;, &quot;engine&quot;: &quot;vllm&quot;,
+      &quot;size&quot;: &quot;32B&quot;, &quot;quant&quot;: &quot;FP8&quot;, &quot;ctx&quot;: &quot;128K&quot;,
+      &quot;nodeIds&quot;: [0, 1], &quot;basePrefill&quot;: 2850, &quot;baseOutput&quot;: 128 }
+  ],
   &quot;models&quot;: {
     &quot;qwen3-32b&quot;: {
       &quot;state&quot;: &quot;running&quot;,             // &quot;stopped&quot; | &quot;starting&quot; | &quot;running&quot; | &quot;stopping&quot; | &quot;error&quot;
@@ -174,6 +188,7 @@
       &quot;cpu&quot;: 14.2,                    // CPU 利用率 %
       &quot;gpu&quot;: 44.1,                    // GPU 利用率 %
       &quot;mem&quot;: 47.3,                    // 统一内存占用 %
+      &quot;memTotalGB&quot;: 128,              // 统一内存总量 GB（node-exporter 实测）
       &quot;cpuTemp&quot;: 39.2,                // °C
       &quot;gpuTemp&quot;: 50.4,                // °C
       &quot;upSecs&quot;: 262080,               // 在线时长（秒）

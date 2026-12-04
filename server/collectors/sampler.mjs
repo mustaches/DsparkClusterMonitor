@@ -3,6 +3,10 @@
  * 对 token counter 做差分得到 tok/s 速率，并按模型聚合
  * （同一模型多节点部署时速率求和）。
  *
+ * 模型名自动发现：部署条目可省略 modelId，首次连通后通过
+ * OpenAI 兼容接口 GET /v1/models 询问引擎实际服务的模型名
+ * （三种引擎都支持），归一化为模型 ID 后参与聚合。
+ *
  * 降级策略：单个实例抓不到（连接失败 / 超时 / 缺指标）时，仅该实例
  * 标记离线，其余实例不受影响；某模型所有实例都离线时其吞吐归 0。
  * 状态翻转（上线↔离线）通过 onEvent 回调上报一次，不刷屏。
@@ -11,6 +15,13 @@ import { parsePrometheusText, counterSum } from './prometheus.mjs';
 import { getEngineCollector } from './engines.mjs';
 
 const EMA = 0.4; // 速率指数平滑系数，抑制单次采样毛刺
+
+/** "Qwen/Qwen3-32B" → { id: "qwen3-32b", name: "Qwen3-32B" } */
+export function normalizeServedModel(raw) {
+  const name = String(raw).split('/').pop().trim() || String(raw);
+  const id = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  return { id, name };
+}
 
 export class EngineSampler {
   /**
@@ -36,8 +47,11 @@ export class EngineSampler {
       this.targets.push({
         ...d,
         port,
+        origin: `http://${d.hostname}:${port}`,
         url: `http://${d.hostname}:${port}${col.metricsPath}`,
         counters: col.counters,
+        servedModel: null, // /v1/models 自动发现结果 { id, name }
+        discoveryTried: false,
         prevPrompt: null,
         prevGen: null,
         prevAt: 0,
@@ -45,6 +59,23 @@ export class EngineSampler {
         online: null, // null=未采样 true/false
       });
     }
+  }
+
+  /** 目标的有效模型 ID：配置优先，其次 /v1/models 自动发现 */
+  modelKeyOf(t) {
+    return t.modelId ?? t.servedModel?.id ?? null;
+  }
+
+  /** 自动发现到的模型清单（供网关补全目录）：[{ modelId, name, type, nodeId }] */
+  discovered() {
+    const out = [];
+    for (const t of this.targets) {
+      const key = this.modelKeyOf(t);
+      if (key && t.servedModel) {
+        out.push({ modelId: key, name: t.servedModel.name, type: t.type, nodeId: t.nodeId });
+      }
+    }
+    return out;
   }
 
   start() {
@@ -98,6 +129,10 @@ export class EngineSampler {
       t.prevGen = gen;
       t.prevAt = now;
       this.setOnline(t, true);
+      if (!t.discoveryTried) {
+        t.discoveryTried = true;
+        void this.discoverModel(t);
+      }
     } catch (err) {
       this.setOnline(t, false, err);
     } finally {
@@ -105,10 +140,27 @@ export class EngineSampler {
     }
   }
 
+  /** 首次连通后询问引擎实际服务的模型名（OpenAI 兼容接口，三种引擎均支持） */
+  async discoverModel(t) {
+    try {
+      const res = await fetch(`${t.origin}/v1/models`, { signal: AbortSignal.timeout(this.timeoutMs) });
+      if (!res.ok) return;
+      const body = await res.json();
+      const raw = body?.data?.[0]?.id;
+      if (!raw) return;
+      t.servedModel = normalizeServedModel(raw);
+      if (!t.modelId) {
+        this.onEvent('info', `自动发现模型 ${t.servedModel.name}（${t.hostname}:${t.port} ${t.type}）→ ${t.servedModel.id}`);
+      } else if (t.servedModel.id !== t.modelId) {
+        this.onEvent('warn', `${t.hostname}:${t.port} 实际服务 ${t.servedModel.name}，与配置 modelId=${t.modelId} 不一致，以配置为准`);
+      }
+    } catch { /* 发现失败不影响指标采集 */ }
+  }
+
   setOnline(t, online, err) {
     if (t.online === online) return;
     t.online = online;
-    const addr = `${t.hostname}:${t.port} (${t.type} · ${t.modelId})`;
+    const addr = `${t.hostname}:${t.port} (${t.type} · ${t.modelId ?? t.servedModel?.id ?? '待发现'})`;
     if (online) this.onEvent('ok', `采集器已连接 ${addr}`);
     else this.onEvent('warn', `采集器无法连接 ${addr} — ${err?.message ?? '未知错误'}，该实例按离线处理`);
   }
@@ -116,10 +168,12 @@ export class EngineSampler {
   aggregate() {
     const byModel = new Map();
     for (const t of this.targets) {
-      if (!byModel.has(t.modelId)) {
-        byModel.set(t.modelId, { prefill: 0, input: 0, output: 0, online: 0, total: 0 });
+      const key = this.modelKeyOf(t);
+      if (!key) continue; // 未配置 modelId 且尚未发现，暂不参与聚合
+      if (!byModel.has(key)) {
+        byModel.set(key, { prefill: 0, input: 0, output: 0, online: 0, total: 0 });
       }
-      const agg = byModel.get(t.modelId);
+      const agg = byModel.get(key);
       agg.total++;
       if (t.online && t.rates) {
         agg.online++;

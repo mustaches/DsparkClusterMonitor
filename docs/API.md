@@ -13,20 +13,27 @@
   改为实际主机名；`seq` 为 1–99 的整数，显示时补零为两位。
 - `EngineState.nodes[].name` 必须遵循该格式，`nodes[].id` 为配置数组下标（从 0 开始）。
 
-## 引擎部署拓扑
+## 集群拓扑与模型目录
 
-不同节点可能部署不同推理引擎（vLLM / SGLang / Llama.cpp）。部署清单
-同样维护在 `config/cluster.config.json` 每个节点的 `engines` 字段：
+面板不写死任何拓扑假设：节点数、主机名、引擎部署、模型目录、内存规格
+全部声明在 `config/cluster.config.json`（唯一真相来源），任意拓扑的
+Spark 集群只需改这一个文件：
 
 ```jsonc
 {
+  "models": [   // 模型目录：sim 模式完整使用；real 模式可留空，由网关自动发现
+    { "id": "qwen3-32b", "name": "Qwen3-32B", "engine": "vllm",
+      "size": "32B", "quant": "FP8", "ctx": "128K",
+      "basePrefill": 2850, "baseOutput": 128 }
+  ],
   "nodes": [
     {
       "hostname": "spark-0001",
       "seq": 1,
+      "memTotalGB": 128,          // 统一内存总量；real 模式以 node-exporter 实测为准
       "engines": [
         { "type": "vllm",   "port": 8000,  "modelId": "qwen3-32b" },
-        { "type": "sglang", "port": 30000, "modelId": "qwen25-72b" }
+        { "type": "sglang", "port": 30000 } // modelId 可省略 → 自动发现
       ],
       "exporters": { "node": 9100, "dcgm": 9400, "process": 9256 }
     }
@@ -34,11 +41,13 @@
 }
 ```
 
-- `type`：`vllm` | `sglang` | `llamacpp`
-- `port`：引擎 HTTP 端口（缺省：vllm 8000 / sglang 30000 / llamacpp 8080）
-- `modelId`：该实例服务的模型 ID；同一模型多节点部署（张量并行）时，
-  在多个节点各声明一条，采集速率自动求和
-- `exporters`：本节点监控 exporter 端口，见「节点 exporter 要求」
+- `type`：`vllm` | `sglang` | `llamacpp`；`port` 缺省：vllm 8000 / sglang 30000 / llamacpp 8080
+- `modelId`：该实例服务的模型 ID，**可省略**——real 模式网关首次连通后通过
+  OpenAI 兼容接口 `GET /v1/models` 自动发现实际模型名（三种引擎均支持），
+  归一化为 ID 并自动加入目录；与配置不一致时以配置为准并告警
+- 模型部署节点不写死：由所有节点 `engines` 清单中的 `modelId` 反推；
+  同一模型多节点部署（张量并行）时速率自动求和
+- `EngineState.catalog` 随每次状态下发，前端按目录动态渲染模型卡片
 
 ## 真实采集模式（网关）
 
@@ -104,6 +113,11 @@ Base URL 由 `VITE_CLUSTER_API_BASE` 指定，如 `http://spark-master:9000`。
 ```jsonc
 {
   "power": "on",                      // "on" | "off" | "rebooting"
+  "catalog": [                        // 模型目录（拓扑元数据，前端按此渲染）
+    { "id": "qwen3-32b", "name": "Qwen3-32B", "engine": "vllm",
+      "size": "32B", "quant": "FP8", "ctx": "128K",
+      "nodeIds": [0, 1], "basePrefill": 2850, "baseOutput": 128 }
+  ],
   "models": {
     "qwen3-32b": {
       "state": "running",             // "stopped" | "starting" | "running" | "stopping" | "error"
@@ -122,6 +136,7 @@ Base URL 由 `VITE_CLUSTER_API_BASE` 指定，如 `http://spark-master:9000`。
       "cpu": 14.2,                    // CPU 利用率 %
       "gpu": 44.1,                    // GPU 利用率 %
       "mem": 47.3,                    // 统一内存占用 %
+      "memTotalGB": 128,              // 统一内存总量 GB（node-exporter 实测）
       "cpuTemp": 39.2,                // °C
       "gpuTemp": 50.4,                // °C
       "upSecs": 262080,               // 在线时长（秒）
