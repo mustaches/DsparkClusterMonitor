@@ -18,7 +18,7 @@ import http from 'node:http';
 
 const PORT = Number(process.env.PORT ?? 9000);
 
-const NODE_NAMES = ['spark-01', 'spark-02', 'spark-03', 'spark-04'];
+const NODE_NAMES = ['spark-0001(01)', 'spark-5712(02)', 'spark-5733(03)', 'spark-5746(04)'];
 const MODELS = [
   { id: 'qwen3-32b', name: 'Qwen3-32B', engine: 'vllm', nodeIds: [0, 1], basePrefill: 2850, baseOutput: 128 },
   { id: 'llama33-70b', name: 'Llama-3.3-70B-Instruct', engine: 'vllm', nodeIds: [0, 1, 2, 3], basePrefill: 1720, baseOutput: 76 },

@@ -82,7 +82,7 @@ export const MODELS: ModelDef[] = [
   { id: 'mistral-24b', engine: 'llamacpp', name: 'Mistral-Small-3.2-24B', size: '24B', quant: 'Q6_K GGUF', ctx: '32K', nodeIds: [3], basePrefill: 1240, baseOutput: 61 },
 ];
 
-export const NODE_NAMES = ['spark-01', 'spark-02', 'spark-03', 'spark-04'];
+export const NODE_NAMES = ['spark-0001(01)', 'spark-5712(02)', 'spark-5733(03)', 'spark-5746(04)'];
 export const HISTORY_LEN = 120; // 秒
 const AMBIENT_TEMP = 27;
 
