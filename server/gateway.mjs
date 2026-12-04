@@ -36,18 +36,31 @@ const DATA_MODE = process.env.GATEWAY_DATA_MODE ?? 'sim';
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const configPath = process.env.CLUSTER_CONFIG ?? join(__dirname, '..', 'config', 'cluster.config.json');
 const clusterConfig = JSON.parse(readFileSync(configPath, 'utf8'));
-const NODE_NAMES = clusterConfig.nodes.map(
+
+// 多集群：每个 Cluster 跑一个网关实例，CLUSTER_ID 选择本实例服务哪个集群。
+// 电源/模型指令只作用于本集群节点，天然按集群隔离。
+// 旧版扁平格式（顶层 models/nodes）自动包装为单个 cluster。
+const clusters = Array.isArray(clusterConfig.clusters) && clusterConfig.clusters.length > 0
+  ? clusterConfig.clusters
+  : [{ id: 'default', name: 'DGX Spark Cluster', models: clusterConfig.models ?? [], nodes: clusterConfig.nodes ?? [] }];
+const CLUSTER_ID = process.env.CLUSTER_ID ?? clusters[0].id;
+const clusterCfg = clusters.find((c) => c.id === CLUSTER_ID) ?? clusters[0];
+if (!clusters.some((c) => c.id === CLUSTER_ID)) {
+  console.warn(`[gateway] CLUSTER_ID="${CLUSTER_ID}" 未在配置中找到，回退到 ${clusterCfg.id}`);
+}
+
+const NODE_NAMES = clusterCfg.nodes.map(
   (n) => `${n.hostname}(${String(n.seq).padStart(2, '0')})`,
 );
 // 引擎部署清单：哪个节点跑哪个引擎、服务哪个模型
-const deployments = clusterConfig.nodes.flatMap((n, nodeId) =>
+const deployments = clusterCfg.nodes.flatMap((n, nodeId) =>
   (n.engines ?? []).map((e) => ({
     nodeId, hostname: n.hostname, type: e.type, port: e.port, modelId: e.modelId,
   })),
 );
 // 模型目录：来自配置文件；部署节点由 engines 清单中的 modelId 反推（单一声明处）。
 // real 模式下自动发现的模型会追加进 catalog（见 syncDiscoveredModels）。
-const MODELS = (clusterConfig.models ?? []).map((m) => ({
+const MODELS = (clusterCfg.models ?? []).map((m) => ({
   id: m.id,
   name: m.name,
   engine: m.engine,
@@ -67,7 +80,7 @@ const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 let power = 'on';
 const models = {};
 for (const m of catalog) models[m.id] = { state: 'stopped', prefill: 0, input: 0, output: 0, startedAt: null, autoRestart: false };
-const nodes = clusterConfig.nodes.map((cfg, id) => ({
+const nodes = clusterCfg.nodes.map((cfg, id) => ({
   id, name: NODE_NAMES[id], online: true,
   cpu: 12, gpu: 5, mem: 24, memTotalGB: cfg.memTotalGB ?? 128,
   cpuTemp: 39, gpuTemp: 37, upSecs: 3600 + id * 600, procs: [],
@@ -88,14 +101,14 @@ const sampler = DATA_MODE === 'real'
   : null;
 const vitalsSampler = DATA_MODE === 'real'
   ? new NodeVitalsSampler(
-      clusterConfig.nodes.map((n, nodeId) => ({ nodeId, hostname: n.hostname, exporters: n.exporters })),
+      clusterCfg.nodes.map((n, nodeId) => ({ nodeId, hostname: n.hostname, exporters: n.exporters })),
       { onEvent: log },
     )
   : null;
 if (sampler || vitalsSampler) {
   sampler?.start();
   vitalsSampler?.start();
-  log('info', `真实采集模式：${deployments.length} 个引擎实例 + ${clusterConfig.nodes.length} 个节点的 exporter`);
+  log('info', `真实采集模式：${deployments.length} 个引擎实例 + ${clusterCfg.nodes.length} 个节点的 exporter`);
 }
 
 // ---------- 模型控制 ----------
@@ -276,7 +289,7 @@ const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
 
   if (req.method === 'GET' && url.pathname === '/api/cluster/state') {
-    send(res, 200, { power, catalog, models, nodes, history, logs });
+    send(res, 200, { power, cluster: { id: clusterCfg.id, name: clusterCfg.name }, catalog, models, nodes, history, logs });
     return;
   }
   if (req.method === 'POST') {
@@ -302,6 +315,6 @@ const server = http.createServer((req, res) => {
 });
 
 server.listen(PORT, () => {
-  console.log(`[gateway] DGX Spark 控制面网关已启动: http://localhost:${PORT} · 数据模式 ${DATA_MODE}`);
-  startModel('qwen3-32b'); // 默认拉起一个模型
+  console.log(`[gateway] ${clusterCfg.name} (${clusterCfg.id}) 控制面网关已启动: http://localhost:${PORT} · 数据模式 ${DATA_MODE}`);
+  if (catalog.length > 0) startModel(catalog[0].id); // 默认拉起一个模型
 });

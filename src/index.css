@@ -138,6 +138,20 @@ button:focus-visible, select:focus-visible { outline: 2px solid var(--accent); o
 
 .topbar-spacer { flex: 1; }
 
+.cluster-select {
+  background: #161616;
+  color: var(--green, #76b900);
+  border: 1px solid #2a2a2a;
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-size: 13px;
+  font-family: inherit;
+  cursor: pointer;
+  outline: none;
+}
+.cluster-select:hover { border-color: #76b900; }
+.cluster-select option { background: #161616; color: #e8e8e8; }
+
 .pill {
   display: inline-flex;
   align-items: center;

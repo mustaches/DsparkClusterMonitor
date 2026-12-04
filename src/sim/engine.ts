@@ -76,38 +76,68 @@ export const ENGINES: EngineMeta[] = [
 
 import clusterConfig from '../../config/cluster.config.json';
 
-/** 节点显示名：<hostname>(<两位序号>)，如 spark-0001(01)。主机名清单见 config/cluster.config.json */
-export const NODE_NAMES: string[] = clusterConfig.nodes.map(
-  (n) => `${n.hostname}(${String(n.seq).padStart(2, '0')})`,
-);
+// ---------- 多集群配置 ----------
 
-/** 每节点统一内存总量 GB（配置缺省 128） */
-export const NODE_MEM_GB: number[] = clusterConfig.nodes.map((n) => n.memTotalGB ?? 128);
-
-/** 模型部署推导：modelId → 部署节点 id 列表（来自各节点 engines 清单，单一声明处） */
-function deriveNodeIds(modelId: string): number[] {
-  const ids: number[] = [];
-  clusterConfig.nodes.forEach((n, i) => {
-    if ((n.engines ?? []).some((e) => e.modelId === modelId)) ids.push(i);
-  });
-  return ids;
+export interface ClusterNodeConfig {
+  hostname: string;
+  seq: number;
+  memTotalGB?: number;
+  engines?: Array<{ type: string; port?: number; modelId?: string }>;
+  exporters?: { node?: number; dcgm?: number; process?: number };
+}
+export interface ClusterModelConfig {
+  id: string; name: string; engine: string;
+  size?: string; quant?: string; ctx?: string;
+  basePrefill?: number; baseOutput?: number;
+}
+export interface ClusterConfig {
+  id: string;
+  name: string;
+  /** 该集群控制面网关地址（http 模式前端直连） */
+  baseUrl?: string;
+  models: ClusterModelConfig[];
+  nodes: ClusterNodeConfig[];
 }
 
-/**
- * 模型目录：全部来自 config/cluster.config.json。
- * 部署节点不写死，由每个节点 engines 清单中的 modelId 反推。
- */
-export const MODELS: ModelDef[] = (clusterConfig.models ?? []).map((m) => ({
-  id: m.id,
-  engine: m.engine as EngineId,
-  name: m.name,
-  size: m.size ?? '—',
-  quant: m.quant ?? '—',
-  ctx: m.ctx ?? '—',
-  nodeIds: deriveNodeIds(m.id),
-  basePrefill: m.basePrefill ?? 1500,
-  baseOutput: m.baseOutput ?? 80,
-}));
+/** 兼容旧版扁平格式：顶层 models/nodes 自动包装为单个 cluster */
+function normalizeClusters(raw: unknown): ClusterConfig[] {
+  const r = raw as { clusters?: ClusterConfig[]; models?: ClusterModelConfig[]; nodes?: ClusterNodeConfig[] };
+  if (Array.isArray(r.clusters) && r.clusters.length > 0) return r.clusters;
+  return [{ id: 'default', name: 'DGX Spark Cluster', models: r.models ?? [], nodes: r.nodes ?? [] }];
+}
+
+/** 全部集群声明（唯一真相来源：config/cluster.config.json）。单台 Spark = 1 节点的 cluster */
+export const CLUSTERS: ClusterConfig[] = normalizeClusters(clusterConfig);
+
+export interface ClusterDerived {
+  nodeNames: string[];
+  memGB: number[];
+  models: ModelDef[];
+}
+
+/** 从集群配置推导显示数据：节点显示名 / 内存规格 / 模型目录（部署节点由 engines 反推） */
+export function deriveCluster(c: ClusterConfig): ClusterDerived {
+  const nodeNames = c.nodes.map((n) => `${n.hostname}(${String(n.seq).padStart(2, '0')})`);
+  const memGB = c.nodes.map((n) => n.memTotalGB ?? 128);
+  const models: ModelDef[] = c.models.map((m) => ({
+    id: m.id,
+    engine: m.engine as EngineId,
+    name: m.name,
+    size: m.size ?? '—',
+    quant: m.quant ?? '—',
+    ctx: m.ctx ?? '—',
+    nodeIds: c.nodes.flatMap((n, i) => ((n.engines ?? []).some((e) => e.modelId === m.id) ? [i] : [])),
+    basePrefill: m.basePrefill ?? 1500,
+    baseOutput: m.baseOutput ?? 80,
+  }));
+  return { nodeNames, memGB, models };
+}
+
+// 兼容导出（首个集群）；组件应优先使用 state.catalog / state.nodes
+const FIRST = deriveCluster(CLUSTERS[0]);
+export const NODE_NAMES: string[] = FIRST.nodeNames;
+export const NODE_MEM_GB: number[] = FIRST.memGB;
+export const MODELS: ModelDef[] = FIRST.models;
 export const HISTORY_LEN = 120; // 秒
 const AMBIENT_TEMP = 27;
 
@@ -116,6 +146,8 @@ function clamp(v: number, lo: number, hi: number) { return Math.min(hi, Math.max
 
 export interface EngineState {
   power: PowerState;
+  /** 当前集群标识 */
+  cluster: { id: string; name: string };
   /** 模型目录（拓扑相关元数据），由数据源下发，前端不写死 */
   catalog: ModelDef[];
   models: Record<string, ModelRuntime>;
@@ -134,20 +166,25 @@ export class SimEngine {
   private listeners = new Set<Listener>();
   private timer: ReturnType<typeof setInterval> | null = null;
   private phase = 0; // 慢变负载相位
+  private readonly derived: ClusterDerived;
 
-  constructor() {
+  /** @param clusterCfg 本引擎模拟的集群（默认第一个集群） */
+  constructor(private clusterCfg: ClusterConfig = CLUSTERS[0]) {
+    this.derived = deriveCluster(clusterCfg);
+    const { nodeNames, memGB, models: modelDefs } = this.derived;
     const models: Record<string, ModelRuntime> = {};
-    for (const m of MODELS) {
+    for (const m of modelDefs) {
       models[m.id] = { state: 'stopped', prefill: 0, input: 0, output: 0, startedAt: null, autoRestart: false };
     }
     this.state = {
       power: 'on',
-      catalog: MODELS,
+      cluster: { id: clusterCfg.id, name: clusterCfg.name },
+      catalog: modelDefs,
       models,
-      nodes: NODE_NAMES.map((name, id) => ({
+      nodes: nodeNames.map((name, id) => ({
         id, name, online: true,
         cpu: 12 + Math.random() * 8, gpu: 4 + Math.random() * 4,
-        mem: 22 + Math.random() * 6, memTotalGB: NODE_MEM_GB[id] ?? 128,
+        mem: 22 + Math.random() * 6, memTotalGB: memGB[id] ?? 128,
         cpuTemp: 38 + Math.random() * 3, gpuTemp: 36 + Math.random() * 3,
         upSecs: 86400 * 3 + id * 3777,
         procs: [],
@@ -155,13 +192,19 @@ export class SimEngine {
       history: [],
       logs: [],
       paused: false,
-      selectedModel: MODELS[0]?.id ?? '',
+      selectedModel: modelDefs[0]?.id ?? '',
       tickCount: 0,
     };
-    this.log('ok', `集群已上线 · ${NODE_NAMES.length} × DGX Spark`);
+    this.log('ok', `${clusterCfg.name} 已上线 · ${nodeNames.length} 节点`);
     // 默认启动一个模型，让首屏有数据
-    if (MODELS.length > 0) this.startModel(MODELS[0].id, true);
+    if (modelDefs.length > 0) this.startModel(modelDefs[0].id, true);
     this.timer = setInterval(() => this.tick(), 1000);
+  }
+
+  /** 停止模拟时钟（集群切换时由管理器调用，避免后台空转） */
+  dispose() {
+    if (this.timer) clearInterval(this.timer);
+    this.timer = null;
   }
 
   subscribe = (fn: Listener) => { this.listeners.add(fn); return () => { this.listeners.delete(fn); }; };
@@ -181,7 +224,7 @@ export class SimEngine {
 
   startModel(id: string, silent = false) {
     const m = this.state.models[id];
-    const def = MODELS.find((d) => d.id === id)!;
+    const def = this.derived.models.find((d) => d.id === id)!;
     if (this.state.power !== 'on') { this.log('err', `集群未开机，无法启动 ${def.name}`); this.emit(); return; }
     if (m.state === 'running' || m.state === 'starting') return;
     m.state = 'starting';
@@ -194,14 +237,14 @@ export class SimEngine {
       if (this.state.power !== 'on') { m.state = 'stopped'; this.emit(); return; }
       m.state = 'running';
       m.startedAt = Date.now();
-      this.log('ok', `${def.name} 已就绪 · 部署于 ${def.nodeIds.map((i) => NODE_NAMES[i]).join(', ')}`);
+      this.log('ok', `${def.name} 已就绪 · 部署于 ${def.nodeIds.map((i) => this.derived.nodeNames[i]).join(', ')}`);
       this.emit();
     }, 3500 + Math.random() * 2500);
   }
 
   stopModel(id: string) {
     const m = this.state.models[id];
-    const def = MODELS.find((d) => d.id === id)!;
+    const def = this.derived.models.find((d) => d.id === id)!;
     if (m.state === 'stopped' || m.state === 'stopping') return;
     m.state = 'stopping';
     m.autoRestart = false;
@@ -218,7 +261,7 @@ export class SimEngine {
 
   restartModel(id: string) {
     const m = this.state.models[id];
-    const def = MODELS.find((d) => d.id === id)!;
+    const def = this.derived.models.find((d) => d.id === id)!;
     if (this.state.power !== 'on') { this.log('err', `集群未开机，无法重启 ${def.name}`); this.emit(); return; }
     if (m.state === 'stopped') { this.startModel(id); return; }
     if (m.state !== 'running') return;
@@ -239,7 +282,7 @@ export class SimEngine {
     this.state.power = 'booting';
     this.log('info', '集群开机中 · 节点逐一自检 …');
     this.emit();
-    NODE_NAMES.forEach((_, i) => {
+    this.derived.nodeNames.forEach((_, i) => {
       setTimeout(() => {
         const n = this.state.nodes[i];
         n.online = true; n.upSecs = 0;
@@ -251,25 +294,25 @@ export class SimEngine {
       this.state.power = 'on';
       this.log('ok', '集群就绪');
       // 拉起标记了 autoRestart 的模型
-      for (const def of MODELS) {
+      for (const def of this.derived.models) {
         if (this.state.models[def.id].autoRestart) this.startModel(def.id, true);
       }
       this.emit();
-    }, 1500 + NODE_NAMES.length * 900 + 1200);
+    }, 1500 + this.derived.nodeNames.length * 900 + 1200);
   }
 
   shutdown() {
     if (this.state.power !== 'on') return;
     this.state.power = 'shutting';
     this.log('warn', '集群关机序列启动 · 停止全部推理服务 …');
-    for (const def of MODELS) {
+    for (const def of this.derived.models) {
       const m = this.state.models[def.id];
       if (m.state === 'running' || m.state === 'starting') { m.state = 'stopping'; }
     }
     this.emit();
     setTimeout(() => {
       this.state.power = 'off';
-      for (const def of MODELS) {
+      for (const def of this.derived.models) {
         const m = this.state.models[def.id];
         m.state = 'stopped'; m.prefill = m.input = m.output = 0; m.startedAt = null;
       }
@@ -283,7 +326,7 @@ export class SimEngine {
     if (this.state.power !== 'on') return;
     this.state.power = 'rebooting';
     this.log('warn', '集群重启中 …');
-    for (const def of MODELS) {
+    for (const def of this.derived.models) {
       const m = this.state.models[def.id];
       if (m.state === 'running' || m.state === 'starting') m.state = 'stopping';
     }
@@ -291,7 +334,7 @@ export class SimEngine {
     this.emit();
     setTimeout(() => {
       this.state.power = 'off';
-      for (const def of MODELS) {
+      for (const def of this.derived.models) {
         const m = this.state.models[def.id];
         m.state = 'stopped'; m.prefill = m.input = m.output = 0;
       }
@@ -313,7 +356,7 @@ export class SimEngine {
 
     // 模型吞吐
     let totPre = 0, totIn = 0, totOut = 0;
-    for (const def of MODELS) {
+    for (const def of this.derived.models) {
       const m = s.models[def.id];
       if (m.state === 'running' && online) {
         const burst = Math.random() < 0.04 ? 1.6 + Math.random() * 0.8 : 1; // 偶发请求突发
@@ -345,7 +388,7 @@ export class SimEngine {
       n.upSecs++;
       // 该节点上运行中模型贡献的负载
       let gpuT = 6, memT = 24, cpuT = 10;
-      for (const def of MODELS) {
+      for (const def of this.derived.models) {
         const m = s.models[def.id];
         if (!def.nodeIds.includes(n.id)) continue;
         if (m.state === 'running') {
@@ -372,7 +415,7 @@ export class SimEngine {
 
     // 进程/线程列表
     for (const n of s.nodes) {
-      n.procs = n.online ? buildProcs(n, s.models) : [];
+      n.procs = n.online ? buildProcs(n, s.models, this.derived.models) : [];
     }
 
     if (!s.paused) {
@@ -384,7 +427,7 @@ export class SimEngine {
 }
 
 /** 生成节点的进程/线程列表（top 风格） */
-function buildProcs(n: NodeRuntime, models: Record<string, ModelRuntime>): ProcInfo[] {
+function buildProcs(n: NodeRuntime, models: Record<string, ModelRuntime>, modelDefs: ModelDef[]): ProcInfo[] {
   if (!n.online) return [];
   const procs: ProcInfo[] = [
     { pid: 1, name: 'systemd', threads: 1, cpu: 0.2 + Math.random() * 0.3, gpu: 0, mem: 12 + rand(2) },
@@ -421,7 +464,7 @@ function buildProcs(n: NodeRuntime, models: Record<string, ModelRuntime>): ProcI
     });
   });
 
-  MODELS.forEach((def, mi) => {
+  modelDefs.forEach((def, mi) => {
     const m = models[def.id];
     if (!def.nodeIds.includes(n.id)) return;
     if (m.state !== 'running' && m.state !== 'starting') return;

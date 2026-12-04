@@ -4,6 +4,22 @@
 `VITE_CLUSTER_API_MODE=mock`（默认）走内置模拟引擎；`=http` 时按下述契约
 轮询/调用真实控制面网关，前端代码零改动。
 
+## 多集群模型
+
+网络里可以存在多个独立的 Spark Cluster（也可以是单台独立工作的 Spark）：
+
+- **配置**：`config/cluster.config.json` 的 `clusters` 数组，每个元素是一个
+  完整集群（`id` / `name` / `baseUrl` / `models` / `nodes`）。
+  **单台 Spark 独立工作 = 只有 1 个节点的 cluster**，无需特殊处理。
+  旧版扁平格式（顶层 `models` / `nodes`）自动包装为单个集群，向后兼容。
+- **电源隔离**：每个集群跑一个网关实例，用环境变量 `CLUSTER_ID` 选择服务哪个
+  集群（缺省第一个）。电源与模型指令只作用于本集群节点，天然不会广播到
+  网络里的其他 Spark。
+- **前端**：顶栏集群切换器直连当前集群的网关（`baseUrl`）；切换不销毁其他
+  集群的适配器，各集群状态在后台保持。
+- `GET /api/cluster/state` 返回体含 `cluster: { id, name }`，前端以此确认
+  网关身份，避免连错集群。
+
 ## 节点命名约定
 
 节点显示名格式：`<hostname>(<两位序号>)`，例如 `spark-0001(01)`。
@@ -113,6 +129,7 @@ Base URL 由 `VITE_CLUSTER_API_BASE` 指定，如 `http://spark-master:9000`。
 ```jsonc
 {
   "power": "on",                      // "on" | "off" | "rebooting"
+  "cluster": { "id": "spark-quad", "name": "Spark 四机集群" },  // 集群身份（多集群识别）
   "catalog": [                        // 模型目录（拓扑元数据，前端按此渲染）
     { "id": "qwen3-32b", "name": "Qwen3-32B", "engine": "vllm",
       "size": "32B", "quant": "FP8", "ctx": "128K",

@@ -54,12 +54,12 @@ export function ClusterPower() {
           <div className="glass modal" role="alertdialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
             <h3 style={{ color: pending === 'shutdown' ? '#fca5a5' : '#fcd34d' }}>
               <IconWarn size={18} />
-              {pending === 'shutdown' ? '确认关闭集群？' : '确认重启集群？'}
+              {pending === 'shutdown' ? `确认关闭「${s.cluster.name}」？` : `确认重启「${s.cluster.name}」？`}
             </h3>
             <p>
               {pending === 'shutdown'
-                ? '将停止全部推理服务并关闭 4 台 DGX Spark 节点，进行中的请求会被中断。'
-                : '将重启全部 4 台节点，运行中的模型服务会在节点恢复后自动拉起。'}
+                ? `将停止全部推理服务并关闭该集群的 ${s.nodes.length} 台节点，进行中的请求会被中断。其他集群不受影响。`
+                : `将重启该集群的 ${s.nodes.length} 台节点，运行中的模型服务会在节点恢复后自动拉起。其他集群不受影响。`}
             </p>
             <div className="modal-actions">
               <button className="btn" onClick={() => setPending(null)} autoFocus>取消</button>

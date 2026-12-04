@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useSim } from '../hooks/useSim';
 import { IconPause, IconPlay } from './icons';
-import { cluster } from '../api';
+import { cluster, setActiveCluster, CLUSTER_LIST } from '../api';
 
 const POWER_LABEL: Record<string, { text: string; dot: string }> = {
   on: { text: '运行中', dot: 'dot-on' },
@@ -34,6 +34,21 @@ export function TopBar() {
         </div>
       </div>
       <div className="topbar-spacer" />
+      {CLUSTER_LIST.length > 1 && (
+        <select
+          className="cluster-select"
+          value={s.cluster.id}
+          onChange={(e) => setActiveCluster(e.target.value)}
+          title="切换集群（电源与模型控制只作用于当前集群）"
+          aria-label="切换集群"
+        >
+          {CLUSTER_LIST.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name} · {c.nodeCount} 节点
+            </option>
+          ))}
+        </select>
+      )}
       <span className="pill"><span className={`dot ${p.dot}`} />集群{p.text}</span>
       <span className="pill"><span className={`dot ${online === s.nodes.length ? 'dot-on' : online === 0 ? 'dot-off' : 'dot-busy'}`} />节点 {online}/{s.nodes.length} 在线</span>
       <span className="pill"><span className={`dot ${running > 0 ? 'dot-on' : 'dot-off'}`} />{running} 个模型服务中</span>

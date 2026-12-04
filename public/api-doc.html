@@ -18,6 +18,21 @@
 <p>前端通过 <code>ClusterAdapter</code> 适配层（<code>src/api/</code>）与集群控制面交互。
 <code>VITE_CLUSTER_API_MODE=mock</code>（默认）走内置模拟引擎；<code>=http</code> 时按下述契约
 轮询/调用真实控制面网关，前端代码零改动。</p>
+<h2>多集群模型</h2>
+<p>网络里可以存在多个独立的 Spark Cluster（也可以是单台独立工作的 Spark）：</p>
+<ul>
+<li><strong>配置</strong>：<code>config/cluster.config.json</code> 的 <code>clusters</code> 数组，每个元素是一个
+完整集群（<code>id</code> / <code>name</code> / <code>baseUrl</code> / <code>models</code> / <code>nodes</code>）。
+<strong>单台 Spark 独立工作 = 只有 1 个节点的 cluster</strong>，无需特殊处理。
+旧版扁平格式（顶层 <code>models</code> / <code>nodes</code>）自动包装为单个集群，向后兼容。</li>
+<li><strong>电源隔离</strong>：每个集群跑一个网关实例，用环境变量 <code>CLUSTER_ID</code> 选择服务哪个
+集群（缺省第一个）。电源与模型指令只作用于本集群节点，天然不会广播到
+网络里的其他 Spark。</li>
+<li><strong>前端</strong>：顶栏集群切换器直连当前集群的网关（<code>baseUrl</code>）；切换不销毁其他
+集群的适配器，各集群状态在后台保持。</li>
+<li><code>GET /api/cluster/state</code> 返回体含 <code>cluster: { id, name }</code>，前端以此确认
+网关身份，避免连错集群。</li>
+</ul>
 <h2>节点命名约定</h2>
 <p>节点显示名格式：<code>&lt;hostname&gt;(&lt;两位序号&gt;)</code>，例如 <code>spark-0001(01)</code>。</p>
 <ul>
@@ -165,6 +180,7 @@ OpenAI 兼容接口 <code>GET /v1/models</code> 自动发现实际模型名（�
 <p>返回 200 <code>EngineState</code> JSON，前端默认每 1000ms 轮询一次：</p>
 <pre><code class="language-jsonc">{
   &quot;power&quot;: &quot;on&quot;,                      // &quot;on&quot; | &quot;off&quot; | &quot;rebooting&quot;
+  &quot;cluster&quot;: { &quot;id&quot;: &quot;spark-quad&quot;, &quot;name&quot;: &quot;Spark 四机集群&quot; },  // 集群身份（多集群识别）
   &quot;catalog&quot;: [                        // 模型目录（拓扑元数据，前端按此渲染）
     { &quot;id&quot;: &quot;qwen3-32b&quot;, &quot;name&quot;: &quot;Qwen3-32B&quot;, &quot;engine&quot;: &quot;vllm&quot;,
       &quot;size&quot;: &quot;32B&quot;, &quot;quant&quot;: &quot;FP8&quot;, &quot;ctx&quot;: &quot;128K&quot;,

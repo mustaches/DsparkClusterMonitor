@@ -14,6 +14,12 @@ export interface HttpAdapterConfig {
   pollIntervalMs?: number;
   /** 可选鉴权 Token（Authorization: Bearer <token>） */
   token?: string;
+  /** 集群标识（多集群模式下由管理器传入，网关下发前用于占位显示） */
+  clusterHint?: { id: string; name: string };
+  /** 占位节点名（首次轮询前的空态显示） */
+  nodeNames?: string[];
+  /** 占位内存规格 */
+  memGB?: number[];
 }
 
 /**
@@ -160,13 +166,15 @@ export class HttpAdapter implements ClusterAdapter {
 
   // ---------- 初始空状态（等待首次轮询填充；目录与模型清单以网关下发为准）----------
   private initialState(): EngineState {
-    const nodes: NodeRuntime[] = NODE_NAMES.map((name, id) => ({
+    const names = this.cfg.nodeNames ?? NODE_NAMES;
+    const nodes: NodeRuntime[] = names.map((name, id) => ({
       id, name, online: false,
-      cpu: 0, gpu: 0, mem: 0, memTotalGB: NODE_MEM_GB[id] ?? 128,
+      cpu: 0, gpu: 0, mem: 0, memTotalGB: this.cfg.memGB?.[id] ?? NODE_MEM_GB[id] ?? 128,
       cpuTemp: 0, gpuTemp: 0, upSecs: 0, procs: [],
     }));
     return {
       power: 'off',
+      cluster: this.cfg.clusterHint ?? { id: 'default', name: 'DGX Spark Cluster' },
       catalog: [],
       models: {},
       nodes,
