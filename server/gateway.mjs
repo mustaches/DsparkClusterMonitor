@@ -26,6 +26,7 @@ import http from 'node:http';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { execFile } from 'node:child_process';
 import { EngineSampler, normalizeServedModel } from './collectors/sampler.mjs';
 import { NodeVitalsSampler } from './collectors/nodeVitals.mjs';
 import { DiscoveryWatcher, fetchEndpointInfo, formatCtx } from './collectors/discovery.mjs';
@@ -57,7 +58,7 @@ const NODE_NAMES = clusterCfg.nodes.map(
 const deployments = clusterCfg.nodes.flatMap((n, nodeId) =>
   (n.engines ?? []).map((e) => ({
     nodeId, hostname: n.hostname, address: n.address ?? n.hostname,
-    type: e.type, port: e.port, modelId: e.modelId,
+    type: e.type, port: e.port, modelId: e.modelId, control: e.control ?? null,
   })),
 );
 // 模型目录：来自配置文件；部署节点由 engines 清单中的 modelId 反推（单一声明处）。
@@ -191,12 +192,48 @@ if (sampler || vitalsSampler) {
   log('info', `真实采集模式：${deployments.length} 个引擎实例 + ${clusterCfg.nodes.length} 个节点的 exporter`);
 }
 
+// ---------- 节点执行层（real 模式：SSH 下发真实命令）----------
+/**
+ * 在节点上执行 shell 命令（SSH 免密，BatchMode）。
+ * 节点的 SSH 目标：配置 ssh 字段 > address > hostname。
+ */
+function sshRun(nodeCfg, command, timeoutMs = 30000) {
+  const target = nodeCfg.ssh ?? nodeCfg.address ?? nodeCfg.hostname;
+  return new Promise((resolve) => {
+    execFile('ssh', ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=8', target, command],
+      { timeout: timeoutMs }, (err, stdout, stderr) => {
+        if (err) resolve({ ok: false, error: (stderr || err.message).trim().slice(0, 300) });
+        else resolve({ ok: true, output: String(stdout).trim().slice(0, 300) });
+      });
+  });
+}
+
+/** real 模式：对某模型的所有部署下发 control.start/stop */
+async function execModelControl(id, action) {
+  const def = catalog.find((d) => d.id === id);
+  const deps = deployments.filter((d) => d.modelId === id);
+  if (deps.length === 0) { log('warn', `${def?.name ?? id} 没有部署条目，无法控制`); return; }
+  let dispatched = 0;
+  for (const dep of deps) {
+    const nodeCfg = clusterCfg.nodes[dep.nodeId];
+    const cmd = dep.control?.[action];
+    const nodeName = NODE_NAMES[dep.nodeId] ?? nodeCfg?.hostname;
+    if (!cmd) { log('warn', `${def.name} 在 ${nodeName} 未配置 ${action} 控制命令，跳过`); continue; }
+    dispatched++;
+    log('info', `向 ${nodeName} 下发${action === 'start' ? '启动' : '停止'}命令（${def.name}）…`);
+    const r = await sshRun(nodeCfg, cmd);
+    if (r.ok) log('ok', `${nodeName} 已执行（${def.name} ${action}），等待引擎状态变化（10–60s）`);
+    else log('warn', `${nodeName} 执行失败：${r.error}`);
+  }
+  if (dispatched === 0) log('warn', `${def.name} 没有任何可用的控制命令（在 engines[].control 中配置 start/stop）`);
+}
+
 // ---------- 模型控制 ----------
 function startModel(id) {
   const m = models[id];
   const def = catalog.find((d) => d.id === id);
   if (!m || !def) return;
-  if (DATA_MODE === 'real') { log('warn', `real 模式：面板启动 ${def.name} 的请求已收到，但真实引擎控制尚未对接节点执行层，状态以实际采集为准`); return; }
+  if (DATA_MODE === 'real') { void execModelControl(id, 'start'); return; } // 状态由采集推导，引擎起来后自动转 running
   if (power !== 'on' || m.state === 'running' || m.state === 'starting') return;
   m.state = 'starting';
   m.autoRestart = true;
@@ -213,7 +250,7 @@ function stopModel(id) {
   const m = models[id];
   const def = catalog.find((d) => d.id === id);
   if (!m || !def) return;
-  if (DATA_MODE === 'real') { log('warn', `real 模式：面板停止 ${def.name} 的请求已收到，但真实引擎控制尚未对接节点执行层，状态以实际采集为准`); return; }
+  if (DATA_MODE === 'real') { void execModelControl(id, 'stop'); return; }
   m.state = 'stopping';
   m.autoRestart = false;
   setTimeout(() => {
@@ -225,8 +262,29 @@ function stopModel(id) {
 }
 
 // ---------- 电源 ----------
+/**
+ * real 模式电源控制：对本集群每个节点依次尝试
+ *   1) pkexec —— 节点桌面弹出系统授权窗口，由在场用户点击授权（首选，无常驻特权）
+ *   2) sudo -n —— sudoers 白名单通道（节点配了 NOPASSWD 时可用，无人值守场景）
+ * 远程开机需要 WoL（机器关机后 SSH 不可达），节点未配 MAC 时仅告警。
+ */
+async function execPower(action) {
+  const cmd = action === 'reboot' ? '/usr/sbin/reboot' : '/usr/sbin/poweroff';
+  const verb = action === 'reboot' ? '重启' : '关机';
+  for (const [nodeId, nodeCfg] of clusterCfg.nodes.entries()) {
+    const name = NODE_NAMES[nodeId] ?? nodeCfg.hostname;
+    log('info', `向 ${name} 发送${verb}请求：节点桌面将弹出授权窗口，等待用户确认（最长 2 分钟）…`);
+    const r = await sshRun(nodeCfg, `DISPLAY=:0 pkexec ${cmd}`, 125000);
+    if (r.ok) { log('ok', `${name}：${verb}已获用户授权执行`); continue; }
+    log('warn', `${name}：pkexec 未完成（${r.error}），改试 sudoers 免密通道…`);
+    const r2 = await sshRun(nodeCfg, `sudo -n ${cmd}`, 15000);
+    if (r2.ok) log('ok', `${name}：${verb}已下发（sudoers 通道）`);
+    else log('warn', `${name}：${verb}失败 — ${r2.error}`);
+  }
+}
+
 function powerOff() {
-  if (DATA_MODE === 'real') { log('warn', 'real 模式：真实电源控制尚未对接（需 WoL/BMC），忽略关机请求'); return; }
+  if (DATA_MODE === 'real') { void execPower('off'); return; }
   power = 'shutting';
   log('warn', '网关：集群关机序列');
   setTimeout(() => {
@@ -236,7 +294,7 @@ function powerOff() {
   }, 2000);
 }
 function powerOn() {
-  if (DATA_MODE === 'real') { log('warn', 'real 模式：真实电源控制尚未对接（需 WoL/BMC），忽略开机请求'); return; }
+  if (DATA_MODE === 'real') { log('warn', 'real 模式：远程开机需要 Wake-on-LAN（节点未配置 MAC），暂无法执行'); return; }
   if (power === 'on' || power === 'booting') return;
   power = 'booting';
   log('info', '网关：集群开机');
@@ -391,7 +449,10 @@ const server = http.createServer((req, res) => {
       if (url.pathname === '/api/cluster/power') {
         if (p.action === 'on') powerOn();
         else if (p.action === 'off') powerOff();
-        else if (p.action === 'reboot') { powerOff(); setTimeout(powerOn, 2500); }
+        else if (p.action === 'reboot') {
+          if (DATA_MODE === 'real') void execPower('reboot');
+          else { powerOff(); setTimeout(powerOn, 2500); }
+        }
         send(res, 200, { ok: true });
       } else if (url.pathname === '/api/models/start') { startModel(p.modelId); send(res, 200, { ok: true }); }
       else if (url.pathname === '/api/models/stop') { stopModel(p.modelId); send(res, 200, { ok: true }); }

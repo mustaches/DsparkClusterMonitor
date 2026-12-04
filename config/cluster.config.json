@@ -15,12 +15,14 @@
         {
           "hostname": "spark-0001",
           "address": "192.168.1.10",
+          "ssh": "spark-admin@192.168.1.10",
           "discovery": "http://192.168.1.10:8080",
           "seq": 1,
           "memTotalGB": 128,
           "engines": [
             { "type": "vllm", "port": 8000, "modelId": "qwen38-27b-nvfp4" },
-            { "type": "llamacpp", "port": 8888, "modelId": "qwen36-35b-a3b" },
+            { "type": "llamacpp", "port": 8888, "modelId": "qwen36-35b-a3b",
+              "control": { "start": "cd ~/qwen38 && ./serve-llamacpp.sh", "stop": "pkill -f '[l]lama-server --model'" } },
             { "type": "llamacpp", "port": 8081, "modelId": "qwen38-27b-dflash2" }
           ],
           "exporters": { "node": 9100, "dcgm": 9400, "process": 9256 }

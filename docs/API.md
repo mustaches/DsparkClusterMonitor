@@ -116,10 +116,14 @@ real 模式下每个节点需运行三个标准 exporter（端口可在节点 `e
 
 - **模型状态完全由采集推导**：任一引擎实例可达即 `running`，全部不可达即 `stopped`。
   网关在 real 模式下不会自行「拉起」任何模型（sim 模式才会默认启动目录第一个模型）
-- **控制端点在真实执行层对接前为安全 no-op**：`POST /api/models/*` 与
-  `POST /api/cluster/power` 返回 `{ "ok": true }` 但不改变任何状态，仅在事件日志
-  记录一条 warn。节点执行层（SSH / systemd / Docker / WoL）接入后这些端点才会
-  产生真实效果——在此之前，面板显示的状态永远反映集群的真实情况
+- **控制端点 = 真实执行**：`POST /api/models/*` 经 SSH 在节点上执行该部署
+  `engines[].control.start/stop` 配置的命令；执行后状态不立即变化，等采集器
+  观察到引擎上线/离线后自动翻转（10–60s，事件日志有全过程）
+- 未配置 `control` 命令的模型：按钮按下仅记录 warn 日志，不产生效果
+- **电源控制**：`POST /api/cluster/power {action: 'off'|'reboot'}` 优先走
+  `pkexec`——节点桌面弹出系统授权窗口，由在场用户点击授权后执行（无常驻特权）；
+  弹窗未完成时回退 `sudo -n`（节点 sudoers 配了 NOPASSWD 白名单才可用）。
+  `{action: 'on'}` 需要 Wake-on-LAN（节点 MAC 未配置时仅告警）
 - 节点连接地址：节点配置支持可选 `address` 字段（IP 或可解析域名），
   无 DNS 的环境下避免依赖主机名解析；显示仍用 `hostname`
 

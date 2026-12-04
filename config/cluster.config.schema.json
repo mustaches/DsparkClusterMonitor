@@ -24,6 +24,7 @@
       "properties": {
         "hostname": { "type": "string", "minLength": 1, "description": "节点真实主机名（用于显示）" },
         "address": { "type": "string", "description": "可选：连接用地址（IP 或可解析域名）。无 DNS 的环境填 IP；缺省用 hostname 连接" },
+        "ssh": { "type": "string", "description": "可选：控制用 SSH 目标，如 fzdl@192.168.1.10（缺省为 address/hostname，需预先免密）。模型启停与电源命令经此下发" },
         "discovery": { "type": "string", "description": "可选：节点控制网关的服务发现地址（ai-endpoint 协议，如 http://spark-xxxx:8080）。配置后网关启动及每 30s 自动对齐引擎地址/模型/上下文，profile 切换无需改配置" },
         "seq": { "type": "integer", "minimum": 1, "maximum": 99, "description": "节点序号，显示时补零两位" },
         "memTotalGB": { "type": "integer", "minimum": 1, "description": "统一内存总量 GB（缺省 128；real 模式以 node-exporter 实测为准）" },
@@ -36,7 +37,16 @@
             "properties": {
               "type": { "type": "string", "enum": ["vllm", "sglang", "llamacpp"] },
               "port": { "type": "integer", "minimum": 1, "maximum": 65535, "description": "引擎 HTTP 端口（缺省：vllm 8000 / sglang 30000 / llamacpp 8080）" },
-              "modelId": { "type": "string", "description": "服务的模型 ID。可省略：real 模式经 /v1/models 自动发现" }
+              "modelId": { "type": "string", "description": "服务的模型 ID。可省略：real 模式经 /v1/models 自动发现" },
+              "control": {
+                "type": "object",
+                "description": "可选：真实控制命令（real 模式面板按钮经 SSH 在节点上执行；缺省则按钮为提示性 no-op）",
+                "properties": {
+                  "start": { "type": "string", "description": "启动命令（在节点 shell 执行）" },
+                  "stop": { "type": "string", "description": "停止命令" }
+                },
+                "additionalProperties": false
+              }
             },
             "additionalProperties": false
           }
