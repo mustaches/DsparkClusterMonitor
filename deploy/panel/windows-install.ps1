@@ -36,8 +36,12 @@ Info "Node.js $(node -v) ✓"
 Push-Location $Root
 Info '安装依赖（npm ci）…'
 npm ci --no-audit --no-fund
+if ($LASTEXITCODE -ne 0) {
+  Die "npm ci 失败（exit $LASTEXITCODE）。若报 EPERM/文件被占用：请先停止正在运行的 dev server 或其他 node 进程再重试"
+}
 Info '构建前端（npm run build）…'
 npm run build
+if ($LASTEXITCODE -ne 0) { Die "npm run build 失败（exit $LASTEXITCODE），请先修复构建错误" }
 if (-not (Test-Path 'dist\index.html')) { Die '构建失败：dist\index.html 不存在' }
 
 # ---------- 3. 前端数据源配置 ----------
