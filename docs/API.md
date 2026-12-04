@@ -45,6 +45,7 @@ Spark 集群只需改这一个文件：
   "nodes": [
     {
       "hostname": "spark-0001",
+      "address": "192.168.1.10",   // 可选：连接用地址；无 DNS 环境填 IP，缺省用 hostname 连接
       "seq": 1,
       "memTotalGB": 128,          // 统一内存总量；real 模式以 node-exporter 实测为准
       "engines": [
@@ -110,6 +111,17 @@ real 模式下每个节点需运行三个标准 exporter（端口可在节点 `e
 - dcgm / process-exporter 抓不到：对应字段保持上一帧，事件日志告警一次，不影响节点在线判定
 - 引擎不区分「预填充」与「提示输入」，两者来自同一 counter，归一化后 prefill 与 input 速率相等
 - 配置路径可用 `CLUSTER_CONFIG` 环境变量覆盖（测试用）
+
+### real 模式的状态语义（不造假原则）
+
+- **模型状态完全由采集推导**：任一引擎实例可达即 `running`，全部不可达即 `stopped`。
+  网关在 real 模式下不会自行「拉起」任何模型（sim 模式才会默认启动目录第一个模型）
+- **控制端点在真实执行层对接前为安全 no-op**：`POST /api/models/*` 与
+  `POST /api/cluster/power` 返回 `{ "ok": true }` 但不改变任何状态，仅在事件日志
+  记录一条 warn。节点执行层（SSH / systemd / Docker / WoL）接入后这些端点才会
+  产生真实效果——在此之前，面板显示的状态永远反映集群的真实情况
+- 节点连接地址：节点配置支持可选 `address` 字段（IP 或可解析域名），
+  无 DNS 的环境下避免依赖主机名解析；显示仍用 `hostname`
 
 真机验证采集可用探测工具（无需启动网关）：
 

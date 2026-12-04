@@ -50,13 +50,14 @@ export class NodeVitalsSampler {
 
     this.targets = nodes.map((n) => {
       const ports = { ...DEFAULT_EXPORTER_PORTS, ...(n.exporters ?? {}) };
+      const host = n.address ?? n.hostname; // 无 DNS 环境用 address（IP）连接，显示仍用 hostname
       return {
         nodeId: n.nodeId,
         hostname: n.hostname,
         urls: {
-          node: `http://${n.hostname}:${ports.node}/metrics`,
-          dcgm: `http://${n.hostname}:${ports.dcgm}/metrics`,
-          process: `http://${n.hostname}:${ports.process}/metrics`,
+          node: `http://${host}:${ports.node}/metrics`,
+          dcgm: `http://${host}:${ports.dcgm}/metrics`,
+          process: `http://${host}:${ports.process}/metrics`,
         },
         prevCpu: null, // { idle, total, at }
         prevProcs: null, // Map<group, { cpuSec, at }>

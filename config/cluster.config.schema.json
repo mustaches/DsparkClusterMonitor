@@ -22,7 +22,8 @@
       "type": "object",
       "required": ["hostname", "seq"],
       "properties": {
-        "hostname": { "type": "string", "minLength": 1, "description": "节点真实主机名" },
+        "hostname": { "type": "string", "minLength": 1, "description": "节点真实主机名（用于显示）" },
+        "address": { "type": "string", "description": "可选：连接用地址（IP 或可解析域名）。无 DNS 的环境填 IP；缺省用 hostname 连接" },
         "seq": { "type": "integer", "minimum": 1, "maximum": 99, "description": "节点序号，显示时补零两位" },
         "memTotalGB": { "type": "integer", "minimum": 1, "description": "统一内存总量 GB（缺省 128；real 模式以 node-exporter 实测为准）" },
         "engines": {

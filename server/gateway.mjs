@@ -55,7 +55,8 @@ const NODE_NAMES = clusterCfg.nodes.map(
 // 引擎部署清单：哪个节点跑哪个引擎、服务哪个模型
 const deployments = clusterCfg.nodes.flatMap((n, nodeId) =>
   (n.engines ?? []).map((e) => ({
-    nodeId, hostname: n.hostname, type: e.type, port: e.port, modelId: e.modelId,
+    nodeId, hostname: n.hostname, address: n.address ?? n.hostname,
+    type: e.type, port: e.port, modelId: e.modelId,
   })),
 );
 // 模型目录：来自配置文件；部署节点由 engines 清单中的 modelId 反推（单一声明处）。
@@ -101,7 +102,9 @@ const sampler = DATA_MODE === 'real'
   : null;
 const vitalsSampler = DATA_MODE === 'real'
   ? new NodeVitalsSampler(
-      clusterCfg.nodes.map((n, nodeId) => ({ nodeId, hostname: n.hostname, exporters: n.exporters })),
+      clusterCfg.nodes.map((n, nodeId) => ({
+        nodeId, hostname: n.hostname, address: n.address ?? n.hostname, exporters: n.exporters,
+      })),
       { onEvent: log },
     )
   : null;
@@ -115,7 +118,9 @@ if (sampler || vitalsSampler) {
 function startModel(id) {
   const m = models[id];
   const def = catalog.find((d) => d.id === id);
-  if (!m || !def || power !== 'on' || m.state === 'running' || m.state === 'starting') return;
+  if (!m || !def) return;
+  if (DATA_MODE === 'real') { log('warn', `real 模式：面板启动 ${def.name} 的请求已收到，但真实引擎控制尚未对接节点执行层，状态以实际采集为准`); return; }
+  if (power !== 'on' || m.state === 'running' || m.state === 'starting') return;
   m.state = 'starting';
   m.autoRestart = true;
   log('info', `${def.engine} 启动 ${def.name} …`);
@@ -131,6 +136,7 @@ function stopModel(id) {
   const m = models[id];
   const def = catalog.find((d) => d.id === id);
   if (!m || !def) return;
+  if (DATA_MODE === 'real') { log('warn', `real 模式：面板停止 ${def.name} 的请求已收到，但真实引擎控制尚未对接节点执行层，状态以实际采集为准`); return; }
   m.state = 'stopping';
   m.autoRestart = false;
   setTimeout(() => {
@@ -143,6 +149,7 @@ function stopModel(id) {
 
 // ---------- 电源 ----------
 function powerOff() {
+  if (DATA_MODE === 'real') { log('warn', 'real 模式：真实电源控制尚未对接（需 WoL/BMC），忽略关机请求'); return; }
   power = 'shutting';
   log('warn', '网关：集群关机序列');
   setTimeout(() => {
@@ -152,6 +159,7 @@ function powerOff() {
   }, 2000);
 }
 function powerOn() {
+  if (DATA_MODE === 'real') { log('warn', 'real 模式：真实电源控制尚未对接（需 WoL/BMC），忽略开机请求'); return; }
   if (power === 'on' || power === 'booting') return;
   power = 'booting';
   log('info', '网关：集群开机');
@@ -212,6 +220,10 @@ setInterval(() => {
   let tp = 0, ti = 0, to = 0;
   for (const def of catalog) {
     const m = models[def.id];
+    if (sampler) {
+      // real 模式：模型状态完全由真实采集推导（引擎实例可达即 running），绝不留存模拟痕迹
+      m.state = sampler.getModel(def.id).online > 0 ? 'running' : 'stopped';
+    }
     if (m.state === 'running' && online) {
       if (sampler) {
         // 真实模式：吞吐来自采集器；该模型所有实例离线时吞吐衰减归 0
@@ -316,5 +328,6 @@ const server = http.createServer((req, res) => {
 
 server.listen(PORT, () => {
   console.log(`[gateway] ${clusterCfg.name} (${clusterCfg.id}) 控制面网关已启动: http://localhost:${PORT} · 数据模式 ${DATA_MODE}`);
-  if (catalog.length > 0) startModel(catalog[0].id); // 默认拉起一个模型
+  // sim 模式默认拉起一个模型让面板有数据；real 模式绝不虚构状态——模型状态由采集结果推导
+  if (DATA_MODE !== 'real' && catalog.length > 0) startModel(catalog[0].id);
 });

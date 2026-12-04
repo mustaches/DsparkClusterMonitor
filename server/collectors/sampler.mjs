@@ -44,11 +44,12 @@ export class EngineSampler {
         continue;
       }
       const port = d.port ?? col.defaultPort;
+      const host = d.address ?? d.hostname; // 无 DNS 环境用 address（IP）连接，显示仍用 hostname
       this.targets.push({
         ...d,
         port,
-        origin: `http://${d.hostname}:${port}`,
-        url: `http://${d.hostname}:${port}${col.metricsPath}`,
+        origin: `http://${host}:${port}`,
+        url: `http://${host}:${port}${col.metricsPath}`,
         counters: col.counters,
         servedModel: null, // /v1/models 自动发现结果 { id, name }
         discoveryTried: false,
