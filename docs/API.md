@@ -123,6 +123,28 @@ real 模式下每个节点需运行三个标准 exporter（端口可在节点 `e
 - 节点连接地址：节点配置支持可选 `address` 字段（IP 或可解析域名），
   无 DNS 的环境下避免依赖主机名解析；显示仍用 `hostname`
 
+### 服务发现（ai-endpoint 协议）
+
+节点上若跑有控制网关（如写作台），节点配置可加 `discovery` 字段指向它：
+
+```jsonc
+{ "hostname": "spark-0001", "address": "192.168.1.10",
+  "discovery": "http://192.168.1.10:8080", ... }
+```
+
+网关启动时与每 30s 依次尝试 `/.well-known/ai-endpoint.json`、`/v1/endpoints`、
+`/endpoints.json`（三者等价），用返回的 `openai_base_url` / `backend` / `model` /
+`max_context` 自动对齐：
+
+- **引擎地址**：与发现模型匹配的部署条目（目录 ID 与模型名归一化后互为前缀，
+  如 `qwen3.6-35b` ↔ `qwen36-35b-a3b`）的 host:port 会被纠正为发现值——
+  静态端口写错也能自愈；同节点同引擎的其它备选 profile 不受影响
+- **上下文元数据**：目录中该模型的 `ctx` 跟随 `max_context`（131072 → "128K"）
+- **目录外模型**：自动追加动态部署，连通后经 /v1/models 发现流程补全目录
+
+profile 切换（如 35B 128K ↔ 27B 1M）后 30s 内面板自动跟随，无需改配置、
+无需重启网关。发现服务不可达时沿用静态配置并告警一次（状态翻转时才重复）。
+
 真机验证采集可用探测工具（无需启动网关）：
 
 ```bash

@@ -38,27 +38,69 @@ export class EngineSampler {
 
     this.targets = [];
     for (const d of deployments) {
-      const col = getEngineCollector(d.type);
-      if (!col) {
-        this.onEvent('warn', `未知引擎类型 "${d.type}"（${d.hostname} · ${d.modelId}），已跳过`);
+      const t = this.makeTarget(d);
+      if (t) this.targets.push(t);
+    }
+  }
+
+  /** 由部署条目构建采集目标；引擎类型未知时告警并返回 null */
+  makeTarget(d) {
+    const col = getEngineCollector(d.type);
+    if (!col) {
+      this.onEvent('warn', `未知引擎类型 "${d.type}"（${d.hostname} · ${d.modelId}），已跳过`);
+      return null;
+    }
+    const port = d.port ?? col.defaultPort;
+    const host = d.address ?? d.hostname; // 无 DNS 环境用 address（IP）连接，显示仍用 hostname
+    return {
+      ...d,
+      port,
+      origin: `http://${host}:${port}`,
+      url: `http://${host}:${port}${col.metricsPath}`,
+      counters: col.counters,
+      metricsPath: col.metricsPath,
+      servedModel: null, // /v1/models 自动发现结果 { id, name }
+      discoveryTried: false,
+      prevPrompt: null,
+      prevGen: null,
+      prevAt: 0,
+      rates: null, // { prefill, input, output }
+      online: null, // null=未采样 true/false
+    };
+  }
+
+  /**
+   * 热更新部署清单（服务发现对齐地址、profile 切换后跟随）。
+   * 以 nodeId|type|modelId 为键对账：地址/端口变化的目标重置采样基线，
+   * 新增目标即时生效，清单外目标移除。
+   */
+  updateDeployments(deployments) {
+    const keyOf = (d) => `${d.nodeId}|${d.type}|${d.modelId ?? ''}`;
+    const wanted = new Map(deployments.map((d) => [keyOf(d), d]));
+    this.targets = this.targets.filter((t) => wanted.has(keyOf(t)));
+    for (const d of deployments) {
+      const t = this.targets.find((x) => keyOf(x) === keyOf(d));
+      if (!t) {
+        const nt = this.makeTarget(d);
+        if (nt) this.targets.push(nt);
         continue;
       }
-      const port = d.port ?? col.defaultPort;
-      const host = d.address ?? d.hostname; // 无 DNS 环境用 address（IP）连接，显示仍用 hostname
-      this.targets.push({
-        ...d,
-        port,
-        origin: `http://${host}:${port}`,
-        url: `http://${host}:${port}${col.metricsPath}`,
-        counters: col.counters,
-        servedModel: null, // /v1/models 自动发现结果 { id, name }
-        discoveryTried: false,
-        prevPrompt: null,
-        prevGen: null,
-        prevAt: 0,
-        rates: null, // { prefill, input, output }
-        online: null, // null=未采样 true/false
-      });
+      const host = d.address ?? d.hostname;
+      const col = getEngineCollector(d.type);
+      const port = d.port ?? col?.defaultPort;
+      const origin = `http://${host}:${port}`;
+      if (t.origin !== origin) {
+        t.port = port;
+        t.origin = origin;
+        t.url = `${origin}${t.metricsPath}`;
+        // 地址变了，旧的 counter 基线与在线判定全部作废
+        t.prevPrompt = t.prevGen = null;
+        t.prevAt = 0;
+        t.rates = null;
+        t.online = null;
+        t.servedModel = null;
+        t.discoveryTried = false;
+      }
     }
   }
 

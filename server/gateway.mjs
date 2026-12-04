@@ -26,8 +26,9 @@ import http from 'node:http';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
-import { EngineSampler } from './collectors/sampler.mjs';
+import { EngineSampler, normalizeServedModel } from './collectors/sampler.mjs';
 import { NodeVitalsSampler } from './collectors/nodeVitals.mjs';
+import { DiscoveryWatcher, fetchEndpointInfo, formatCtx } from './collectors/discovery.mjs';
 
 const PORT = Number(process.env.PORT ?? 9000);
 const DATA_MODE = process.env.GATEWAY_DATA_MODE ?? 'sim';
@@ -96,6 +97,72 @@ function log(level, msg) {
   console.log(`[gateway] ${level}: ${msg}`);
 }
 
+// ---------- 服务发现（节点配了 discovery 时，启动先对齐一次）----------
+const discoveryNodes = clusterCfg.nodes
+  .map((n, nodeId) => ({ nodeId, hostname: n.hostname, url: n.discovery }))
+  .filter((n) => typeof n.url === 'string' && n.url.length > 0);
+
+/** 宽松归一化：仅留小写字母数字，用于发现名与目录 ID 的前缀匹配 */
+const normId = (s) => String(s ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+
+/**
+ * 把发现结果应用到部署清单与模型目录；返回是否有变化。
+ * 关键约束：只对齐「与发现模型匹配」的那一个部署——同节点同引擎的其它
+ * 部署是备选 profile，不能被指向当前活跃引擎（否则会重复计数/误报）。
+ * 匹配规则：目录 ID 与发现模型名归一化后互为前缀（qwen3.6-35b ↔ qwen36-35b-a3b）。
+ */
+function applyDiscoveryInfo(nodeId, info, { quiet = false } = {}) {
+  let changed = false;
+  const say = quiet ? () => {} : log;
+  const disc = normId(info.model);
+  const matched = catalog.filter((c) => {
+    if (c.engine !== info.backend) return false;
+    const cid = normId(c.id);
+    return disc && (cid.startsWith(disc) || disc.startsWith(cid));
+  });
+  const matchedIds = new Set(matched.map((c) => c.id));
+
+  // 对齐匹配模型的部署地址
+  for (const dep of deployments.filter((d) => d.nodeId === nodeId && d.type === info.backend && matchedIds.has(d.modelId))) {
+    if (dep.address !== info.host || dep.port !== info.port) {
+      say('ok', `服务发现：${info.backend} 引擎地址 ${dep.address}:${dep.port} → ${info.host}:${info.port}`);
+      dep.address = info.host;
+      dep.port = info.port;
+      changed = true;
+    }
+  }
+  // 上下文元数据跟随
+  const ctx = formatCtx(info.maxContext);
+  if (ctx) {
+    for (const cat of matched) {
+      if (cat.ctx !== ctx) {
+        say('ok', `服务发现：${cat.name} 上下文 ${cat.ctx} → ${ctx}`);
+        cat.ctx = ctx;
+        changed = true;
+      }
+    }
+  }
+  // 目录里没有这个模型：追加动态部署，连通后由 /v1/models 发现流程补全目录
+  if (matched.length === 0 && info.model) {
+    const { id } = normalizeServedModel(info.model);
+    const exists = deployments.some((d) => d.nodeId === nodeId && d.type === info.backend && d.port === info.port);
+    if (!exists) {
+      deployments.push({ nodeId, hostname: discoveryNodes.find((n) => n.nodeId === nodeId)?.hostname ?? '', address: info.host, type: info.backend, port: info.port, modelId: id });
+      say('ok', `服务发现：目录外模型 ${info.model}（${info.backend} @${info.host}:${info.port}），已追加动态部署`);
+      changed = true;
+    }
+  }
+  return changed;
+}
+
+if (DATA_MODE === 'real' && discoveryNodes.length > 0) {
+  for (const dn of discoveryNodes) {
+    const info = await fetchEndpointInfo(dn.url); // 启动时对齐一次（.mjs 顶层 await）
+    if (info) applyDiscoveryInfo(dn.nodeId, info);
+    else log('warn', `服务发现失败：${dn.hostname} 的 ${dn.url} 三个端点均无响应，使用静态配置`);
+  }
+}
+
 // ---------- 真实采集器（仅 GATEWAY_DATA_MODE=real）----------
 const sampler = DATA_MODE === 'real'
   ? new EngineSampler(deployments, { onEvent: log })
@@ -108,9 +175,19 @@ const vitalsSampler = DATA_MODE === 'real'
       { onEvent: log },
     )
   : null;
+// 持续发现：profile 切换（模型/端口/上下文变化）后 30s 内自动跟随
+const discoveryWatcher = DATA_MODE === 'real' && discoveryNodes.length > 0
+  ? new DiscoveryWatcher(discoveryNodes, {
+      onEvent: log,
+      onChange: (nodeId, info) => {
+        if (applyDiscoveryInfo(nodeId, info)) sampler?.updateDeployments(deployments);
+      },
+    })
+  : null;
 if (sampler || vitalsSampler) {
   sampler?.start();
   vitalsSampler?.start();
+  discoveryWatcher?.start();
   log('info', `真实采集模式：${deployments.length} 个引擎实例 + ${clusterCfg.nodes.length} 个节点的 exporter`);
 }
 
