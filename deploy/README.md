@@ -2,6 +2,39 @@
 
 把面板接到真实集群共三步：**每台 Spark 装 exporter → 每个集群起网关 → 前端指向网关**。
 
+## 支持平台矩阵
+
+| 组件 | Windows x86_64 | Linux x86_64 | Linux ARM64（含 DGX Spark 本机） |
+| --- | --- | --- | --- |
+| 前端 + 网关（面板侧） | ✅ 计划任务常驻 | ✅ systemd 常驻 | ✅ systemd 常驻 |
+| 监控 exporter（节点侧） | —（不适用） | ✅ Docker / systemd | ✅ Docker / systemd |
+
+- 面板侧是纯 Node.js + Web，三个平台共用同一套代码；**Linux x64 与 ARM64 使用同一个脚本**（`linux-install.sh` 内自动识别架构），区别只在 Node.js 安装包选对应架构
+- 节点侧 exporter 只部署在 Spark 上（永远是 Linux ARM64），DCGM 没有 Windows 版，故无影响
+- Windows 常驻用「计划任务」（当前用户登录自启）；若需无人登录也运行，可自行改用 NSSM 或 PM2（`pm2-windows-service`）托管 `run-gateway.cmd` / `run-web.cmd`
+
+## 0. 面板侧一键部署（前端 + 网关）
+
+**Windows x86_64**（项目根目录，PowerShell）：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File deploy\panel\windows-install.ps1
+# 自定义：-ClusterId spark-solo -DataMode real -GatewayPort 9000 -WebPort 8080 -ApiMode http -NoAutostart
+# 卸载：  powershell -ExecutionPolicy Bypass -File deploy\panel\windows-uninstall.ps1
+```
+
+**Linux x86_64 / ARM64**（同一脚本，自动识别架构）：
+
+```bash
+sudo bash deploy/panel/linux-install.sh
+# 自定义：sudo CLUSTER_ID=spark-solo DATA_MODE=real WEB_PORT=80 bash deploy/panel/linux-install.sh
+# 卸载：  sudo bash deploy/panel/linux-uninstall.sh
+```
+
+两个脚本做同样的事：检查 Node ≥ 18 → `npm ci` → `npm run build` → 写 `.env.local`
+→ 注册常驻服务（Windows 计划任务 / Linux systemd）→ 健康检查。
+前端由零依赖静态服务器 `server/static.mjs` 托管（默认 :8080），网关默认 :9000。
+
 ## 1. 每台 Spark：一键安装监控 exporter
 
 把 `deploy/exporters/` 目录拷到节点上，然后：
