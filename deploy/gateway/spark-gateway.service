@@ -1,0 +1,23 @@
+# DGX Spark 控制面网关 systemd 单元（每个集群一个实例）
+# 安装：
+#   1. 把项目拷到网关机器，如 /opt/dspark-monitor（需 Node.js >= 18）
+#   2. sudo cp deploy/gateway/spark-gateway.service /etc/systemd/system/
+#   3. 编辑 Environment=CLUSTER_ID 为本实例要服务的集群
+#   4. sudo systemctl daemon-reload && sudo systemctl enable --now spark-gateway
+[Unit]
+Description=DGX Spark Cluster 控制面网关
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/dspark-monitor
+Environment=GATEWAY_DATA_MODE=real
+Environment=CLUSTER_ID=spark-quad
+Environment=PORT=9000
+ExecStart=/usr/bin/node server/gateway.mjs
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,5 @@
+# process-exporter 分组配置：按进程名（comm）聚合，覆盖全部进程
+# 面板进程列表的分组、CPU 差分、常驻内存都基于这个分组
+process_names:
+  - name: "{{.Comm}}"
+    cmdline: []

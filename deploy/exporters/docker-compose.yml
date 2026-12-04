@@ -1,0 +1,51 @@
+# DGX Spark 节点监控 exporter 一键部署（Docker 方式）
+# 三个组件均为官方多架构镜像（linux/arm64 适配 DGX Spark 的 GB10）
+#
+# 用法：cd deploy/exporters && docker compose up -d
+# 镜像 tag 可用环境变量覆盖，如：DCGM_EXPORTER_TAG=latest docker compose up -d
+name: spark-exporters
+
+services:
+  # CPU / 内存 / CPU 温度(hwmon) / 运行时长 —— 节点在线判定依据
+  node-exporter:
+    image: prom/node-exporter:latest
+    container_name: node-exporter
+    restart: unless-stopped
+    pid: host
+    network_mode: host
+    volumes:
+      - /:/host:ro,rslave
+    command:
+      - '--path.rootfs=/host'
+      - '--collector.hwmon'
+      - '--web.listen-address=0.0.0.0:9100'
+
+  # GPU 利用率 / GPU 温度
+  dcgm-exporter:
+    image: nvcr.io/nvidia/k8s/dcgm-exporter:${DCGM_EXPORTER_TAG:-4.2.3-4.2.0-ubuntu22.04}
+    container_name: dcgm-exporter
+    restart: unless-stopped
+    network_mode: host
+    cap_add:
+      - SYS_ADMIN
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
+  # 进程列表（按进程组聚合 CPU / 常驻内存）
+  process-exporter:
+    image: ncabatoff/process-exporter:latest
+    container_name: process-exporter
+    restart: unless-stopped
+    privileged: true
+    network_mode: host
+    volumes:
+      - /proc:/host/proc:ro
+      - ./process-exporter.yml:/config/process-exporter.yml:ro
+    command:
+      - '--procfs=/host/proc'
+      - '--config.path=/config/process-exporter.yml'
