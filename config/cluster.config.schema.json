@@ -48,6 +48,16 @@
               },
               "additionalProperties": false
             }
+          },
+          "exporters": {
+            "type": "object",
+            "description": "本节点监控 exporter 端口（缺省：node 9100 / dcgm 9400 / process 9256）",
+            "properties": {
+              "node": { "type": "integer", "description": "node-exporter 端口" },
+              "dcgm": { "type": "integer", "description": "dcgm-exporter 端口" },
+              "process": { "type": "integer", "description": "process-exporter 端口" }
+            },
+            "additionalProperties": false
           }
         },
         "additionalProperties": false

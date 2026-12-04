@@ -6,39 +6,115 @@
       "hostname": "spark-0001",
       "seq": 1,
       "engines": [
-        { "type": "vllm", "port": 8000, "modelId": "qwen3-32b" },
-        { "type": "vllm", "port": 8001, "modelId": "llama33-70b" },
-        { "type": "sglang", "port": 30000, "modelId": "qwen25-72b" }
-      ]
+        {
+          "type": "vllm",
+          "port": 8000,
+          "modelId": "qwen3-32b"
+        },
+        {
+          "type": "vllm",
+          "port": 8001,
+          "modelId": "llama33-70b"
+        },
+        {
+          "type": "sglang",
+          "port": 30000,
+          "modelId": "qwen25-72b"
+        }
+      ],
+      "exporters": {
+        "node": 9100,
+        "dcgm": 9400,
+        "process": 9256
+      }
     },
     {
       "hostname": "spark-5712",
       "seq": 2,
       "engines": [
-        { "type": "vllm", "port": 8000, "modelId": "qwen3-32b" },
-        { "type": "vllm", "port": 8001, "modelId": "llama33-70b" },
-        { "type": "sglang", "port": 30000, "modelId": "ds-r1-32b" },
-        { "type": "sglang", "port": 30001, "modelId": "qwen25-72b" }
-      ]
+        {
+          "type": "vllm",
+          "port": 8000,
+          "modelId": "qwen3-32b"
+        },
+        {
+          "type": "vllm",
+          "port": 8001,
+          "modelId": "llama33-70b"
+        },
+        {
+          "type": "sglang",
+          "port": 30000,
+          "modelId": "ds-r1-32b"
+        },
+        {
+          "type": "sglang",
+          "port": 30001,
+          "modelId": "qwen25-72b"
+        }
+      ],
+      "exporters": {
+        "node": 9100,
+        "dcgm": 9400,
+        "process": 9256
+      }
     },
     {
       "hostname": "spark-5733",
       "seq": 3,
       "engines": [
-        { "type": "vllm", "port": 8001, "modelId": "llama33-70b" },
-        { "type": "sglang", "port": 30000, "modelId": "ds-r1-32b" },
-        { "type": "sglang", "port": 30001, "modelId": "qwen25-72b" },
-        { "type": "llamacpp", "port": 8080, "modelId": "llama31-8b" }
-      ]
+        {
+          "type": "vllm",
+          "port": 8001,
+          "modelId": "llama33-70b"
+        },
+        {
+          "type": "sglang",
+          "port": 30000,
+          "modelId": "ds-r1-32b"
+        },
+        {
+          "type": "sglang",
+          "port": 30001,
+          "modelId": "qwen25-72b"
+        },
+        {
+          "type": "llamacpp",
+          "port": 8080,
+          "modelId": "llama31-8b"
+        }
+      ],
+      "exporters": {
+        "node": 9100,
+        "dcgm": 9400,
+        "process": 9256
+      }
     },
     {
       "hostname": "spark-5746",
       "seq": 4,
       "engines": [
-        { "type": "vllm", "port": 8001, "modelId": "llama33-70b" },
-        { "type": "sglang", "port": 30001, "modelId": "qwen25-72b" },
-        { "type": "llamacpp", "port": 8080, "modelId": "mistral-24b" }
-      ]
+        {
+          "type": "vllm",
+          "port": 8001,
+          "modelId": "llama33-70b"
+        },
+        {
+          "type": "sglang",
+          "port": 30001,
+          "modelId": "qwen25-72b"
+        },
+        {
+          "type": "llamacpp",
+          "port": 8080,
+          "modelId": "mistral-24b"
+        }
+      ],
+      "exporters": {
+        "node": 9100,
+        "dcgm": 9400,
+        "process": 9256
+      }
     }
   ]
 }

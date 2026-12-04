@@ -29,3 +29,19 @@ export function counterSum(samples, name) {
   if (!arr || arr.length === 0) return null;
   return arr.reduce((a, s) => a + s.value, 0);
 }
+
+/**
+ * 按 label 正则筛选样本，返回数值数组。
+ * 例：selectWhere(s, 'node_cpu_seconds_total', /mode="idle"/)
+ */
+export function selectWhere(samples, name, labelRe = null) {
+  const arr = samples.get(name);
+  if (!arr) return [];
+  return (labelRe ? arr.filter((s) => labelRe.test(s.labels)) : arr).map((s) => s.value);
+}
+
+/** selectWhere 的求和便捷版；无样本返回 null */
+export function sumWhere(samples, name, labelRe = null) {
+  const vals = selectWhere(samples, name, labelRe);
+  return vals.length === 0 ? null : vals.reduce((a, v) => a + v, 0);
+}

@@ -27,7 +27,8 @@
       "engines": [
         { "type": "vllm",   "port": 8000,  "modelId": "qwen3-32b" },
         { "type": "sglang", "port": 30000, "modelId": "qwen25-72b" }
-      ]
+      ],
+      "exporters": { "node": 9100, "dcgm": 9400, "process": 9256 }
     }
   ]
 }
@@ -37,6 +38,7 @@
 - `port`：引擎 HTTP 端口（缺省：vllm 8000 / sglang 30000 / llamacpp 8080）
 - `modelId`：该实例服务的模型 ID；同一模型多节点部署（张量并行）时，
   在多个节点各声明一条，采集速率自动求和
+- `exporters`：本节点监控 exporter 端口，见「节点 exporter 要求」
 
 ## 真实采集模式（网关）
 
@@ -45,20 +47,43 @@
 | 模式 | 说明 |
 | --- | --- |
 | `sim`（默认） | 内置模拟器产生全部数据，用于前端开发 |
-| `real` | 模型吞吐由 `server/collectors/` 按部署清单抓取各引擎 `/metrics`，对 token counter 差分折算 tok/s（1Hz 采样 + EMA 平滑） |
+| `real` | 所有监控数据均来自真实采集：模型吞吐抓引擎 `/metrics`，节点 vitals 抓各节点 exporter。抓不到的源降级为离线，不显示模拟数据 |
 
 ```bash
 GATEWAY_DATA_MODE=real npm run gateway
 ```
 
-采集行为：
+### 节点 exporter 要求
 
-- 单个实例抓不到（连接失败 / 超时 1500ms / 缺指标）时**仅该实例降级为离线**，
-  事件日志记录一次告警，其余实例不受影响；某模型所有实例离线时其吞吐归 0
-- 引擎不区分「预填充」与「提示输入」，两者来自同一 counter，
-  归一化后 prefill 与 input 速率相等
-- counter 因引擎重启回退时，当次差分按 0 处理
-- 节点 CPU/GPU/温度/进程采集（DCGM、node-exporter）暂未接入，real 模式下仍为模拟数据
+real 模式下每个节点需运行三个标准 exporter（端口可在节点 `exporters` 字段覆盖）：
+
+| exporter | 默认端口 | 提供的数据 |
+| --- | --- | --- |
+| node-exporter | 9100 | CPU 利用率、统一内存占用、CPU 温度（hwmon）、运行时长；**节点在线判定依据** |
+| dcgm-exporter | 9400 | GPU 利用率、GPU 温度 |
+| process-exporter | 9256 | 进程列表（按进程组聚合的 CPU / 常驻内存） |
+
+指标映射：
+
+| 面板字段 | 来源 |
+| --- | --- |
+| CPU % | `node_cpu_seconds_total` 差分：100 × (1 − Δ(idle+iowait) / Δtotal) |
+| 内存 % | 100 × (1 − `node_memory_MemAvailable_bytes` / `node_memory_MemTotal_bytes`)（统一内存，含 GPU 占用） |
+| CPU 温度 | `node_hwmon_temp_celsius` 剔除 nvme/gpu/wifi 传感器后取最大值（best-effort） |
+| GPU % / GPU 温度 | `DCGM_FI_DEV_GPU_UTIL` / `DCGM_FI_DEV_GPU_TEMP`（多 GPU 取平均） |
+| 运行时长 | `node_time_seconds` − `node_boot_time_seconds` |
+| 进程列表 | `namedprocess_namegroup_cpu_seconds_total` 差分 + `namedprocess_namegroup_memory_bytes{memtype="resident"}` |
+
+已知限制：process-exporter 按进程组聚合，不暴露真实 PID 与线程数——
+面板 PID 列显示由组名生成的稳定标识，线程数为 0。
+
+### 采集行为
+
+- 采样 1Hz + EMA 平滑；counter 差分折算速率，counter 回退（引擎重启）当次按 0 处理
+- 单个引擎实例抓不到：**仅该实例降级离线**，其余实例不受影响；模型所有实例离线时吞吐归 0
+- node-exporter 抓不到：**节点判离线**（online=false），事件日志告警一次
+- dcgm / process-exporter 抓不到：对应字段保持上一帧，事件日志告警一次，不影响节点在线判定
+- 引擎不区分「预填充」与「提示输入」，两者来自同一 counter，归一化后 prefill 与 input 速率相等
 - 配置路径可用 `CLUSTER_CONFIG` 环境变量覆盖（测试用）
 
 真机验证采集可用探测工具（无需启动网关）：

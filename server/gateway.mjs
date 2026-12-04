@@ -16,10 +16,10 @@
  *
  * 数据模式（GATEWAY_DATA_MODE）：
  *   sim  （默认）内置模拟器产生全部数据
- *   real   模型吞吐由 server/collectors 按 config/cluster.config.json 中
- *          每个节点的 engines 部署清单抓取真实引擎 /metrics 折算；
- *          抓不到的实例自动降级为离线。节点 CPU/GPU/温度采集
- *          （DCGM / node-exporter）暂未接入，仍由模拟器产生。
+ *   real   模型吞吐按 config/cluster.config.json 中每个节点的 engines
+ *          部署清单抓取真实引擎 /metrics 折算；节点 CPU/GPU/内存/温度/
+ *          进程列表抓取 node-exporter / dcgm-exporter / process-exporter。
+ *          抓不到的实例或节点自动降级为离线，不显示模拟数据。
  * 配置路径可用 CLUSTER_CONFIG 环境变量覆盖（测试用）。
  */
 import http from 'node:http';
@@ -27,6 +27,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { EngineSampler } from './collectors/sampler.mjs';
+import { NodeVitalsSampler } from './collectors/nodeVitals.mjs';
 
 const PORT = Number(process.env.PORT ?? 9000);
 const DATA_MODE = process.env.GATEWAY_DATA_MODE ?? 'sim';
@@ -74,14 +75,20 @@ function log(level, msg) {
   console.log(`[gateway] ${level}: ${msg}`);
 }
 
-// ---------- 真实引擎采集器（仅 GATEWAY_DATA_MODE=real）----------
+// ---------- 真实采集器（仅 GATEWAY_DATA_MODE=real）----------
 const sampler = DATA_MODE === 'real'
   ? new EngineSampler(deployments, { onEvent: log })
   : null;
-if (sampler) {
-  sampler.start();
-  log('info', `真实采集模式：按配置抓取 ${deployments.length} 个引擎实例的 /metrics`);
-  log('warn', '注意：节点 CPU/GPU/温度/进程采集（DCGM、node-exporter）尚未接入，仍为模拟数据');
+const vitalsSampler = DATA_MODE === 'real'
+  ? new NodeVitalsSampler(
+      clusterConfig.nodes.map((n, nodeId) => ({ nodeId, hostname: n.hostname, exporters: n.exporters })),
+      { onEvent: log },
+    )
+  : null;
+if (sampler || vitalsSampler) {
+  sampler?.start();
+  vitalsSampler?.start();
+  log('info', `真实采集模式：${deployments.length} 个引擎实例 + ${clusterConfig.nodes.length} 个节点的 exporter`);
 }
 
 // ---------- 模型控制 ----------
@@ -189,6 +196,23 @@ setInterval(() => {
     }
   }
   for (const n of nodes) {
+    // 真实模式：vitals 全部来自节点 exporter，无模拟成分
+    if (vitalsSampler) {
+      const v = vitalsSampler.getNode(n.id);
+      n.online = online && v.online === true;
+      if (!n.online) {
+        n.cpu *= 0.5; n.gpu *= 0.5; n.mem *= 0.7; n.procs = [];
+        continue;
+      }
+      if (v.upSecs != null) n.upSecs = v.upSecs; else n.upSecs++;
+      if (v.cpu != null) n.cpu = v.cpu;
+      if (v.gpu != null) n.gpu = v.gpu;
+      if (v.mem != null) n.mem = v.mem;
+      if (v.cpuTemp != null) n.cpuTemp = v.cpuTemp;
+      if (v.gpuTemp != null) n.gpuTemp = v.gpuTemp;
+      if (v.procs != null) n.procs = v.procs;
+      continue;
+    }
     if (!n.online) { n.cpu *= 0.5; n.gpu *= 0.5; n.mem *= 0.7; n.procs = []; continue; }
     n.upSecs++;
     let gpuT = 6, cpuT = 10, memT = 24;
