@@ -1,0 +1,4 @@
+# 部署脚本换行符保护：.sh 必须 LF（拷到 Linux 直接可跑），.ps1 保留原样（已带 BOM）
+*.sh        text eol=lf
+*.ps1       text eol=lf
+*.mjs       text eol=lf
