@@ -1,0 +1,10 @@
+{
+  "$schema": "./cluster.config.schema.json",
+  "comment": "DGX Spark 集群节点清单。接真实集群时，把 hostname 改成实际主机名即可；前端模拟引擎与 server/gateway.mjs 都会读取本文件。节点显示名规则：<hostname>(<seq 两位序号>)，如 spark-0001(01)。",
+  "nodes": [
+    { "hostname": "spark-0001", "seq": 1 },
+    { "hostname": "spark-5712", "seq": 2 },
+    { "hostname": "spark-5733", "seq": 3 },
+    { "hostname": "spark-5746", "seq": 4 }
+  ]
+}

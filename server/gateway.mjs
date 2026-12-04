@@ -15,10 +15,20 @@
  *       VITE_CLUSTER_API_BASE=http://localhost:9000
  */
 import http from 'node:http';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
 
 const PORT = Number(process.env.PORT ?? 9000);
 
-const NODE_NAMES = ['spark-0001(01)', 'spark-5712(02)', 'spark-5733(03)', 'spark-5746(04)'];
+// 节点主机名清单与前端共用同一份配置：config/cluster.config.json
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const clusterConfig = JSON.parse(
+  readFileSync(join(__dirname, '..', 'config', 'cluster.config.json'), 'utf8'),
+);
+const NODE_NAMES = clusterConfig.nodes.map(
+  (n) => `${n.hostname}(${String(n.seq).padStart(2, '0')})`,
+);
 const MODELS = [
   { id: 'qwen3-32b', name: 'Qwen3-32B', engine: 'vllm', nodeIds: [0, 1], basePrefill: 2850, baseOutput: 128 },
   { id: 'llama33-70b', name: 'Llama-3.3-70B-Instruct', engine: 'vllm', nodeIds: [0, 1, 2, 3], basePrefill: 1720, baseOutput: 76 },

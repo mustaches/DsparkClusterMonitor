@@ -24,6 +24,8 @@ export interface HttpAdapterConfig {
  *   VITE_CLUSTER_API_MODE=http
  *   VITE_CLUSTER_API_BASE=http://spark-master:9000
  *
+ * 完整接口文档见 docs/API.md；节点主机名清单见 config/cluster.config.json。
+ *
  * ── 端点约定（由自研控制面网关实现）──────────────────────────────
  *   GET  {base}/api/cluster/state
  *        → 200 EngineState JSON（字段与模拟引擎快照一致：
