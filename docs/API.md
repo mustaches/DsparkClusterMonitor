@@ -198,7 +198,7 @@ Base URL 由 `VITE_CLUSTER_API_BASE` 指定，如 `http://spark-master:9000`。
 
 | 数据 | 来源 |
 | --- | --- |
-| 吞吐（预填充/输入/输出） | vLLM `/metrics` → `vllm:prompt_tokens_total`、`vllm:generation_tokens_total`；SGLang `/metrics` → `sglang:prompt_tokens_total` 等；Llama.cpp `/metrics` → `llamacpp:prompt_tokens_total`，由 Prometheus 折算 rate |
+| 吞吐（预填充/输入/输出） | vLLM `/metrics` → `vllm:prompt_tokens_total`、`vllm:generation_tokens_total`；SGLang `/metrics` → `sglang:prompt_tokens_total` 等；Llama.cpp `/metrics` → `llamacpp:prompt_tokens_total`，由 Prometheus 折算 rate。**注意：llama-server 必须带 `--metrics` 启动**，否则 `/metrics` 返回 501；`--host 0.0.0.0` 也是必需的（默认只监听 127.0.0.1，网关抓不到） |
 | 节点 CPU/内存 | node-exporter |
 | GPU 利用率/显存/温度 | DCGM exporter，或 Redfish `/redfish/v1/Chassis/{id}/Thermal`、`/Power` |
 | 电源控制 | Redfish `/redfish/v1/Systems/{id}/Actions/ComputerSystem.Reset`，`{ "ResetType": "On" \| "ForceOff" \| "GracefulRestart" }` |
