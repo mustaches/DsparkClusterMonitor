@@ -35,6 +35,30 @@ sudo bash deploy/panel/linux-install.sh
 → 注册常驻服务（Windows 计划任务 / Linux systemd）→ 健康检查。
 前端由零依赖静态服务器 `server/static.mjs` 托管（默认 :8080），网关默认 :9000。
 
+### 已验证平台
+
+以下端到端验证均使用「干净副本」（排除 `node_modules`/`dist` 的全新拷贝）实跑通过：
+
+| 平台 | 环境 | 验证内容 | 结果 |
+| --- | --- | --- | --- |
+| Windows 11 x86_64 | Node v24 · PowerShell 5.1 | install → build → 网关/前端启动 → 状态/模型启停/电源接口 → uninstall | ✅ |
+| Linux x86_64 | WSL2 Ubuntu · Node v22 · systemd 255 | install → systemd 双单元 → 全部接口 → `systemctl kill` 自愈 → uninstall | ✅ |
+| Linux ARM64 | 与 x64 共用同一脚本（`uname -m` 自动识别），行为一致 | — | 待真机验证 |
+
+### 常见坑
+
+- **EPERM / 文件被占用（Windows）**：`npm ci` 会先删整个 `node_modules`，若本机正在运行
+  dev server（或任何 node 进程占用了 `esbuild.exe` 等文件），删除会失败并报
+  `EPERM: operation not permitted, unlink`。先停止 dev server 再部署；或换一台机器 /
+  一份新拷贝部署。依赖被删坏时在项目根目录跑一次 `npm install` 即可修复
+- **PowerShell 5.1 不拦截原生命令失败**：`$ErrorActionPreference = 'Stop'` 对 npm 这类
+  外部进程无效，脚本内已显式检查 `$LASTEXITCODE`；改写脚本时注意不要回退掉这些检查
+- **`pkill -f` 自匹配（Linux）**：在包含 `node server/gateway.mjs` 字样的命令行里执行
+  `pkill -f 'node server/gateway.mjs'` 会把执行者自己杀掉。调试服务时用
+  `systemctl kill spark-gateway` 代替
+- **脚本换行符**：`.sh` 必须 LF。仓库已用 `.gitattributes` 锁定，Windows 检出后可直接
+  拷到 Linux 执行；若绕过 Git 拷贝（如某些编辑器另存），注意保持 LF
+
 ## 1. 每台 Spark：一键安装监控 exporter
 
 把 `deploy/exporters/` 目录拷到节点上，然后：
