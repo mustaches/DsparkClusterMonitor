@@ -23,7 +23,10 @@ if (typeof electron === 'string') {
   // stdio 用日志文件：父进程退出后继承的管道句柄会失效
   const out = require('node:fs').openSync(require('node:path').join(require('node:os').tmpdir(), 'dspark-electron.log'), 'a');
   const appDir = require('node:path').join(__dirname, '..');
-  spawn(electron, [appDir], { env, cwd: appDir, stdio: ['ignore', out, out], detached: true }).unref();
+  // 打包版主程序已改名，require('electron') 返回的可能是旧路径；缺失时退回自身
+  const target = require('node:fs').existsSync(electron) ? electron : process.execPath;
+  spawn(target, [appDir], { env, cwd: appDir, stdio: ['ignore', out, out], detached: true })
+    .on('error', (err) => require('node:fs').writeSync(out, `re-exec 失败: ${err.message}\n`));
   process.exit(0);
 }
 
