@@ -23,7 +23,7 @@
  * 配置路径可用 CLUSTER_CONFIG 环境变量覆盖（测试用）。
  */
 import http from 'node:http';
-import { readFileSync } from 'node:fs';
+import { readFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { execFile } from 'node:child_process';
@@ -35,8 +35,12 @@ const PORT = Number(process.env.PORT ?? 9000);
 const DATA_MODE = process.env.GATEWAY_DATA_MODE ?? 'sim';
 
 // 节点主机名清单与前端共用同一份配置：config/cluster.config.json
+// 本地真实集群配置放 cluster.config.local.json（git 忽略，不入库），存在即优先；
+// 也可用 CLUSTER_CONFIG 环境变量显式指定。
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const configPath = process.env.CLUSTER_CONFIG ?? join(__dirname, '..', 'config', 'cluster.config.json');
+const defaultConfig = join(__dirname, '..', 'config', 'cluster.config.json');
+const localConfig = join(__dirname, '..', 'config', 'cluster.config.local.json');
+const configPath = process.env.CLUSTER_CONFIG ?? (existsSync(localConfig) ? localConfig : defaultConfig);
 const clusterConfig = JSON.parse(readFileSync(configPath, 'utf8'));
 
 // 多集群：每个 Cluster 跑一个网关实例，CLUSTER_ID 选择本实例服务哪个集群。

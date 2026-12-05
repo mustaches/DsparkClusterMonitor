@@ -8,3 +8,5 @@ run-gateway.cmd
 run-web.cmd
 release
 archive/
+# 本地真实集群配置（含内网地址，不入库；模板见 cluster.config.json）
+config/cluster.config.local.json
