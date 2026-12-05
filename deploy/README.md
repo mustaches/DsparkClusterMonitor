@@ -39,6 +39,17 @@ npm run pack:win                  # 打包：release/dspark-monitor-win32-x64/ds
 - 外链（面板里的 WebUI / SillyTavern 地址）交给系统浏览器打开
 - 应用根目录区分开发/打包：打包后从 `resources/app` 读取 server/config/dist
 
+**Linux 桌面版（x64 / ARM64，同一脚本打两个架构）**：
+
+```bash
+npm run pack:linux              # 双架构；或 npm run pack:linux:arm64 只打 ARM64
+# 产物：release/dspark-monitor-linux-{x64,arm64}/dspark-monitor
+```
+
+Linux 版内核从 npmmirror 镜像下载对应架构 zip 后手工装配，与 Windows 版同样的
+`resources/app` 结构。ARM64 版可直接跑在 DGX Spark 本机（GB10）；需要桌面环境
+（X11/Wayland），无桌面服务器请沿用 systemd 网关方案 + 浏览器访问。
+
 **Windows x86_64**（项目根目录，PowerShell）：
 
 ```powershell
