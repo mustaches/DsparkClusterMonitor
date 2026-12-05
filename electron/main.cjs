@@ -43,6 +43,23 @@ const GATEWAY_PORT = Number(process.env.GATEWAY_PORT ?? 9000);
 const WEB_PORT = Number(process.env.WEB_PORT ?? 8080);
 const DATA_MODE = process.env.GATEWAY_DATA_MODE ?? 'real';
 
+/** 端口自适应：首选端口被占用时向后顺延（最多 20 个），三平台桌面版通用 */
+function isPortFree(port) {
+  return new Promise((resolve) => {
+    const srv = require('node:net').createServer();
+    srv.once('error', () => resolve(false));
+    srv.once('listening', () => srv.close(() => resolve(true)));
+    srv.listen(port, '0.0.0.0');
+  });
+}
+async function allocPort(preferred, taken = new Set()) {
+  for (let p = preferred; p < preferred + 20; p++) {
+    if (!taken.has(p) && (await isPortFree(p))) return p;
+  }
+  console.error(`端口自适应失败：${preferred}-${preferred + 19} 均被占用`);
+  return preferred; // 兜底：让子进程报 EADDRINUSE，错误信息最直观
+}
+
 /** 应用根目录：开发时是项目根，打包后是 resources/app */
 const APP_DIR = app.isPackaged ? path.join(process.resourcesPath, 'app') : app.getAppPath();
 
@@ -80,6 +97,8 @@ function waitHttp(port, timeoutMs = 20000) {
   });
 }
 
+let currentUrl = `http://127.0.0.1:${WEB_PORT}/`;
+
 function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1480,
@@ -96,19 +115,29 @@ function createWindow() {
     if (/^https?:\/\//.test(url)) shell.openExternal(url);
     return { action: 'deny' };
   });
-  mainWindow.loadURL(`http://127.0.0.1:${WEB_PORT}/`);
+  mainWindow.loadURL(currentUrl);
 }
 
 async function boot() {
+  const taken = new Set();
+  const gatewayPort = await allocPort(GATEWAY_PORT, taken); taken.add(gatewayPort);
+  const webPort = await allocPort(WEB_PORT, taken); taken.add(webPort);
+  if (gatewayPort !== GATEWAY_PORT || webPort !== WEB_PORT) {
+    console.log(`端口自适应：网关 ${GATEWAY_PORT}→${gatewayPort}，页面 ${WEB_PORT}→${webPort}`);
+  }
+
   runNode('server/gateway.mjs', {
     GATEWAY_DATA_MODE: DATA_MODE,
     ...(process.env.CLUSTER_ID ? { CLUSTER_ID: process.env.CLUSTER_ID } : {}),
-    PORT: String(GATEWAY_PORT),
+    PORT: String(gatewayPort),
   });
-  runNode('server/static.mjs', { PORT: String(WEB_PORT) });
+  runNode('server/static.mjs', { PORT: String(webPort) });
 
-  const ok = await Promise.all([waitHttp(GATEWAY_PORT), waitHttp(WEB_PORT)]).then((r) => r.every(Boolean));
+  const ok = await Promise.all([waitHttp(gatewayPort), waitHttp(webPort)]).then((r) => r.every(Boolean));
   if (!ok) console.warn('内置服务等待超时，仍然尝试打开页面（稍后刷新即可）');
+  // 网关端口若偏离构建默认 9000，通过查询参数把真实地址交给前端
+  const gwParam = gatewayPort === 9000 ? '' : `?gw=http://127.0.0.1:${gatewayPort}`;
+  currentUrl = `http://127.0.0.1:${webPort}/${gwParam}`;
   createWindow();
 }
 

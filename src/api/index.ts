@@ -40,8 +40,12 @@ function createAdapter(c: ClusterConfig): ClusterAdapter {
   const mode = import.meta.env.VITE_CLUSTER_API_MODE ?? 'mock';
   if (mode === 'http') {
     const derived = deriveCluster(c);
+    // 运行时覆盖（桌面版端口自适应时使用）：?gw=http://127.0.0.1:<port>
+    const runtimeBase = typeof location !== 'undefined'
+      ? new URLSearchParams(location.search).get('gw')
+      : null;
     return new HttpAdapter({
-      baseUrl: c.baseUrl ?? import.meta.env.VITE_CLUSTER_API_BASE ?? 'http://localhost:9000',
+      baseUrl: runtimeBase ?? c.baseUrl ?? import.meta.env.VITE_CLUSTER_API_BASE ?? 'http://localhost:9000',
       token: import.meta.env.VITE_CLUSTER_API_TOKEN,
       pollIntervalMs: Number(import.meta.env.VITE_CLUSTER_POLL_MS ?? 1000),
       clusterHint: { id: c.id, name: c.name },
