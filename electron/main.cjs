@@ -41,7 +41,7 @@ const WEB_PORT = Number(process.env.WEB_PORT ?? 8080);
 const DATA_MODE = process.env.GATEWAY_DATA_MODE ?? 'real';
 
 /** 应用根目录：开发时是项目根，打包后是 resources/app */
-const APP_DIR = app.isPackaged ? process.resourcesPath : app.getAppPath();
+const APP_DIR = app.isPackaged ? path.join(process.resourcesPath, 'app') : app.getAppPath();
 
 const children = [];
 let mainWindow = null;
@@ -97,7 +97,11 @@ function createWindow() {
 }
 
 async function boot() {
-  runNode('server/gateway.mjs', { GATEWAY_DATA_MODE: DATA_MODE, CLUSTER_ID: process.env.CLUSTER_ID ?? '', PORT: String(GATEWAY_PORT) });
+  runNode('server/gateway.mjs', {
+    GATEWAY_DATA_MODE: DATA_MODE,
+    ...(process.env.CLUSTER_ID ? { CLUSTER_ID: process.env.CLUSTER_ID } : {}),
+    PORT: String(GATEWAY_PORT),
+  });
   runNode('server/static.mjs', { PORT: String(WEB_PORT) });
 
   const ok = await Promise.all([waitHttp(GATEWAY_PORT), waitHttp(WEB_PORT)]).then((r) => r.every(Boolean));

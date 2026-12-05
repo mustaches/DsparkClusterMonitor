@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "gateway": "node server/gateway.mjs",
     "desktop": "electron .",
-    "pack:win": "electron-packager . dspark-monitor --platform=win32 --arch=x64 --overwrite --no-asar --out=release --ignore=\"^/(node_modules|src|scripts|docs|deploy|release|\\.git)(/|$)\""
+    "pack:win": "node scripts/pack-win.cjs"
   },
   "dependencies": {
     "react": "^19.1.0",

@@ -28,13 +28,16 @@ npm run desktop                   # 开发：直接运行桌面应用
 npm run pack:win                  # 打包：release/dspark-monitor-win32-x64/dspark-monitor.exe
 ```
 
-双击 `release/dspark-monitor-win32-x64/dspark-monitor.exe` 即可；整个目录约 180MB
-（含 Chromium 内核），可整体拷贝到其他 Windows x64 机器。端口可用环境变量
-`GATEWAY_PORT` / `WEB_PORT` 覆盖。桌面版已实现的细节：
+打包脚本是免下载手工装配（`scripts/pack-win.cjs`，拷贝 Chromium 内核 + 装配
+`resources/app`），秒级完成、不依赖 GitHub 下载。双击
+`release/dspark-monitor-win32-x64/dspark-monitor.exe` 即可；整个目录约 358MB
+（含 Chromium 内核），可整体拷贝到其他 Windows x64 机器，免装 Node。
+端口可用环境变量 `GATEWAY_PORT` / `WEB_PORT` 覆盖。桌面版已实现的细节：
 
 - 单实例：重复双击只聚焦已有窗口
 - 环境自愈：宿主注入 `ELECTRON_RUN_AS_NODE=1` 时自动以 GUI 模式重新拉起自己
 - 外链（面板里的 WebUI / SillyTavern 地址）交给系统浏览器打开
+- 应用根目录区分开发/打包：打包后从 `resources/app` 读取 server/config/dist
 
 **Windows x86_64**（项目根目录，PowerShell）：
 
