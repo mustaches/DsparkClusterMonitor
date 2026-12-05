@@ -24,7 +24,7 @@
       "properties": {
         "hostname": { "type": "string", "minLength": 1, "description": "节点真实主机名（用于显示）" },
         "address": { "type": "string", "description": "可选：连接用地址（IP 或可解析域名）。无 DNS 的环境填 IP；缺省用 hostname 连接" },
-        "ssh": { "type": "string", "description": "可选：控制用 SSH 目标，如 fzdl@192.168.1.10（缺省为 address/hostname，需预先免密）。模型启停与电源命令经此下发" },
+        "ssh": { "type": "string", "description": "可选：控制用 SSH 目标，如 user@192.168.1.10（缺省为 address/hostname，需预先免密）。模型启停与电源命令经此下发" },
         "discovery": { "type": "string", "description": "可选：节点控制网关的服务发现地址（ai-endpoint 协议，如 http://spark-xxxx:8080）。配置后网关启动及每 30s 自动对齐引擎地址/模型/上下文，profile 切换无需改配置" },
         "seq": { "type": "integer", "minimum": 1, "maximum": 99, "description": "节点序号，显示时补零两位" },
         "memTotalGB": { "type": "integer", "minimum": 1, "description": "统一内存总量 GB（缺省 128；real 模式以 node-exporter 实测为准）" },
