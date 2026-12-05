@@ -12,7 +12,8 @@
     "desktop": "electron .",
     "pack:win": "node scripts/pack-win.cjs",
     "pack:linux": "node scripts/pack-linux.cjs",
-    "pack:linux:arm64": "node scripts/pack-linux.cjs arm64"
+    "pack:linux:arm64": "node scripts/pack-linux.cjs arm64",
+    "archive": "node scripts/archive-release.cjs"
   },
   "dependencies": {
     "react": "^19.1.0",

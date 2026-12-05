@@ -62,6 +62,11 @@ chmod +x dspark-monitor start.sh
 9000 时通过 `?gw=` 查询参数把真实地址交给前端，无需手工指定。在 Spark 本机
 直接 `./dspark-monitor` 即可——8080 被写作台占用时会自动落到 8081。
 
+**版本归档**：`npm run archive`（或 `node scripts/archive-release.cjs`）把三包
+压缩到 `release/archive/`，文件名带版本号与提交哈希
+（如 `dspark-monitor-v1.1.0-e20ff18-win32-x64.zip`），附 manifest 清单，
+随时可回溯每个包对应哪次提交。发新版本前先改 `package.json` 的 `version`。
+
 **Windows x86_64**（项目根目录，PowerShell）：
 
 ```powershell
