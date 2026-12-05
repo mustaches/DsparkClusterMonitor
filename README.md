@@ -50,6 +50,49 @@ npm run archive             # 版本归档（文件名带版本号与提交哈�
 
 ARM64 桌面版可直接运行在 DGX Spark 本机（GB10）。
 
+## 构建说明（安装包不上传仓库，请自行打包）
+
+**前置依赖**
+
+- Node.js ≥ 18 + npm（仅构建时需要；桌面版产物免装 Node）
+- 约 400 MB 磁盘（Electron 内核 + 依赖）
+- 打包 Linux 版时会从 `https://npmmirror.com/mirrors/electron` 下载对应架构的
+  Electron 内核 zip（可用环境变量 `ELECTRON_MIRROR` 换源），每个约 100 MB
+
+**依赖清单**（全部来自 package.json，无任何原生编译模块，纯 JS）
+
+| 类别 | 依赖 |
+| --- | --- |
+| 运行时 | react ^19.1、react-dom ^19.1 |
+| 开发 | typescript ^5.8、vite ^6.3、@vitejs/plugin-react ^4.4 |
+| 桌面 | electron ^45.6、electron-packager ^17.1（实际未使用，见下） |
+| 类型 | @types/react、@types/react-dom ^19.1 |
+
+**构建步骤**
+
+```bash
+npm install        # 装依赖
+npm run build      # tsc -b && vite build → dist/
+npm run pack:win   # Windows x64
+npm run pack:linux # Linux x64 + ARM64（也可加参数 arm64 / x64 只打一个）
+```
+
+产物在 `release/` 下，每个平台一个目录：`dspark-monitor.exe`（Win）或
+`dspark-monitor`（Linux，需 `chmod +x`），内核与应用同目录分发，拷走整个目录即可。
+
+**打包实现要点**（scripts/pack-*.cjs）
+
+- 不依赖 electron-packager：Windows 版直接拷贝 `node_modules/electron/dist` 装配；
+  Linux 版从镜像下载内核 zip 后解压装配（zip 解压当前调用 PowerShell
+  `Expand-Archive`，纯 Linux 构建机上请改用 `unzip` 或装 PowerShell）。
+- 应用目录只打包运行必需部分：`electron/` + `server/` + `config/` + `dist/`，
+  跳过默认演示 asar。
+- 桌面壳内置网关与静态服务器，端口自适应，随 exe 自动定位 resources/app。
+
+**版本归档**：`npm run archive` 将 `release/` 下三个平台目录打成
+`release/archive/dspark-monitor-<v版本>-<提交哈希>-<平台>.zip/tar.gz` 并生成
+manifest，发布前跑一遍即可得到与文件名一致的可追溯产物。
+
 ## 接入真实集群
 
 三步：**每台 Spark 装 exporter → 配置 `config/cluster.config.json` → 起面板**。
