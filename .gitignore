@@ -7,3 +7,4 @@ dist
 run-gateway.cmd
 run-web.cmd
 release
+archive/
