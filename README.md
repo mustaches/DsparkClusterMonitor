@@ -98,8 +98,10 @@ manifest，发布前跑一遍即可得到与文件名一致的可追溯产物。
 
 ## 接入真实集群
 
-三步：**每台 Spark 装 exporter → 配置 `config/cluster.config.json` → 起面板**。
-节点 hostname、引擎部署、模型目录全部从配置读取，新节点/新模型只改配置。
+三步：**每台 Spark 装 exporter → 配置集群拓扑 → 起面板**。节点 hostname、引擎部署、
+模型目录全部从配置读取，新节点/新模型只改配置。仓库内的 `config/cluster.config.json`
+是脱敏模板；真实内网配置放 `config/cluster.config.local.json`（git 忽略，网关与前端
+构建均自动优先读取），详见 [deploy/README.md](deploy/README.md) 的「集群配置」一节。
 详细步骤、平台矩阵与踩坑记录见 [deploy/README.md](deploy/README.md)，
 控制面接口契约见 [docs/API.md](docs/API.md) 与 `public/api-doc.html`。
 

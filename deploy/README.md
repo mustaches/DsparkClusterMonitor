@@ -111,6 +111,28 @@ sudo bash deploy/panel/linux-install.sh
 - **脚本换行符**：`.sh` 必须 LF。仓库已用 `.gitattributes` 锁定，Windows 检出后可直接
   拷到 Linux 执行；若绕过 Git 拷贝（如某些编辑器另存），注意保持 LF
 
+## 集群配置：模板 + 本地覆盖（开始前先读）
+
+仓库里的 `config/cluster.config.json` 是**脱敏模板**（节点地址、hostname、SSH 用户均为
+占位示例），可直接照抄改。你的真实内网配置**不要改这个文件入库**，而是放到
+`config/cluster.config.local.json`：
+
+```bash
+cp config/cluster.config.json config/cluster.config.local.json
+# 编辑 local.json：填真实节点 hostname / IP / SSH 目标 / 模型目录
+```
+
+网关（`server/gateway.mjs`）与前端构建（`vite.config.ts` 别名）遵循同一读取优先级
+（高→低）：
+
+1. `CLUSTER_CONFIG` 环境变量显式指定的路径（仅网关）
+2. `config/cluster.config.local.json`（存在即优先，已被 .gitignore 忽略）
+3. `config/cluster.config.json`（脱敏模板）
+
+注意：集群声明（顶栏切换用的 baseUrl 等）在前端构建时内联进产物，改完配置需重新
+`npm run build`（`npm run dev` 热更新即可）。这样仓库可以安全公开 / 分享，真实拓扑
+只留在本机。
+
 ## 1. 每台 Spark：一键安装监控 exporter
 
 把 `deploy/exporters/` 目录拷到节点上，然后：
