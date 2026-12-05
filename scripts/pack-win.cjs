@@ -64,6 +64,16 @@ fs.writeFileSync(path.join(APP_DIR, 'package.json'), JSON.stringify({
   main: 'electron/main.cjs',
 }, null, 2));
 
+// 启动批处理：双击即用（纯 ASCII，避免 cmd 代码页问题；
+// 显式清空 ELECTRON_RUN_AS_NODE——从注入了该变量的工具链里启动时也能正常工作）
+fs.writeFileSync(path.join(OUT, 'start.bat'), [
+  '@echo off',
+  'cd /d "%~dp0"',
+  'set ELECTRON_RUN_AS_NODE=',
+  'start "" "dspark-monitor.exe"',
+  '',
+].join('\r\n'));
+
 const size = (() => {
   let total = 0;
   const walk = (dir) => {

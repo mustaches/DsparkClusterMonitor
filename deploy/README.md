@@ -30,7 +30,8 @@ npm run pack:win                  # 打包：release/dspark-monitor-win32-x64/ds
 
 打包脚本是免下载手工装配（`scripts/pack-win.cjs`，拷贝 Chromium 内核 + 装配
 `resources/app`），秒级完成、不依赖 GitHub 下载。双击
-`release/dspark-monitor-win32-x64/dspark-monitor.exe` 即可；整个目录约 358MB
+`release/dspark-monitor-win32-x64/start.bat` 即可（或直接双击 dspark-monitor.exe）；
+整个目录约 358MB
 （含 Chromium 内核），可整体拷贝到其他 Windows x64 机器，免装 Node。
 端口可用环境变量 `GATEWAY_PORT` / `WEB_PORT` 覆盖。桌面版已实现的细节：
 
@@ -48,7 +49,13 @@ npm run pack:linux              # 双架构；或 npm run pack:linux:arm64 只�
 
 Linux 版内核从 npmmirror 镜像下载对应架构 zip 后手工装配，与 Windows 版同样的
 `resources/app` 结构。ARM64 版可直接跑在 DGX Spark 本机（GB10）；需要桌面环境
-（X11/Wayland），无桌面服务器请沿用 systemd 网关方案 + 浏览器访问。
+（X11/Wayland），无桌面服务器请沿用 systemd 网关方案 + 浏览器访问。启动：
+
+```bash
+cd dspark-monitor-linux-arm64
+chmod +x dspark-monitor start.sh
+./start.sh        # 已内置 --no-sandbox；无图形环境时给出明确提示
+```
 
 **端口自适应（三平台桌面版通用）**：网关（默认 9000）与页面（默认 8080）端口
 被占用时自动向后顺延（最多 20 个），并在启动日志中报告实际端口；网关端口偏离

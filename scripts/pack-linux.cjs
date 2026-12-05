@@ -77,6 +77,19 @@ function pack(arch) {
     main: 'electron/main.cjs',
   }, null, 2));
 
+  // Linux 启动脚本：./start.sh（LF；DISPLAY 缺失时给出明确提示）
+  const startSh = `#!/usr/bin/env bash
+# DGX Spark 监控控制台 · Linux 启动脚本
+cd "$(dirname "$0")"
+if [ -z "$DISPLAY" ] && [ -z "$WAYLAND_DISPLAY" ]; then
+  echo "未检测到图形环境（DISPLAY / WAYLAND_DISPLAY 为空）。"
+  echo "桌面版需要 X11/Wayland；无桌面服务器请改用 systemd 网关方案 + 浏览器。"
+  exit 1
+fi
+exec ./dspark-monitor --no-sandbox "$@"
+`;
+  fs.writeFileSync(path.join(out, 'start.sh'), startSh);
+
   // Linux 启动说明与桌面入口
   fs.writeFileSync(path.join(out, 'README.txt'), [
     'DGX Spark Cluster 监控控制台 · Linux 桌面版',
@@ -84,12 +97,12 @@ function pack(arch) {
     `架构：${arch} · Electron v${ELECTRON_VERSION}`,
     '',
     '运行：',
-    '  chmod +x dspark-monitor && ./dspark-monitor',
+    '  chmod +x dspark-monitor start.sh && ./start.sh',
     '',
     '需要桌面环境（X11/Wayland）。无桌面的服务器请改用 deploy/gateway 的',
     'systemd 网关方案 + 浏览器访问。',
     '',
-    '可选：首次运行如遇 sandbox 报错，加 --no-sandbox。',
+    '可选：首次运行如遇 sandbox 报错，加 --no-sandbox（start.sh 已内置）。',
     '',
   ].join('\n'));
 
