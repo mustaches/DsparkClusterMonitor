@@ -15,6 +15,27 @@
 
 ## 0. 面板侧一键部署（前端 + 网关）
 
+**桌面版（自带浏览器内核，双击即用）**：
+
+与 NetServerWebUI（Flutter + webview_cef）同样的思路——打包一个内嵌 Chromium 的
+桌面应用，**不需要装 Node、不需要跑部署脚本**：主进程内同时拉起网关（:9000）和
+静态服务器（:8080），窗口直接加载页面。
+
+```bash
+npm install                       # 首次
+npm run build                     # 编译前端
+npm run desktop                   # 开发：直接运行桌面应用
+npm run pack:win                  # 打包：release/dspark-monitor-win32-x64/dspark-monitor.exe
+```
+
+双击 `release/dspark-monitor-win32-x64/dspark-monitor.exe` 即可；整个目录约 180MB
+（含 Chromium 内核），可整体拷贝到其他 Windows x64 机器。端口可用环境变量
+`GATEWAY_PORT` / `WEB_PORT` 覆盖。桌面版已实现的细节：
+
+- 单实例：重复双击只聚焦已有窗口
+- 环境自愈：宿主注入 `ELECTRON_RUN_AS_NODE=1` 时自动以 GUI 模式重新拉起自己
+- 外链（面板里的 WebUI / SillyTavern 地址）交给系统浏览器打开
+
 **Windows x86_64**（项目根目录，PowerShell）：
 
 ```powershell
