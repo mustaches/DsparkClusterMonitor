@@ -56,6 +56,9 @@ ARM64 桌面版可直接运行在 DGX Spark 本机（GB10）。
 
 - Node.js ≥ 18 + npm（仅构建时需要；桌面版产物免装 Node）
 - 约 400 MB 磁盘（Electron 内核 + 依赖）
+- `node_modules/` 是 `npm install` 从 npm 仓库按 package-lock 精确版本下载的
+  本地产物（约 470 MB，其中 electron 占 360 MB），已被 git 忽略、不在仓库里，
+  clone 后必须自己跑 `npm install` 重新生成
 - 打包 Linux 版时会从 `https://npmmirror.com/mirrors/electron` 下载对应架构的
   Electron 内核 zip（可用环境变量 `ELECTRON_MIRROR` 换源），每个约 100 MB
 
